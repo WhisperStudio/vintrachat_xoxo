@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic'
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<LoadingAnimation label="Laster..." />}>
+    <Suspense fallback={<LoadingAnimation placement="page" label="Laster..." />}>
       <ResetPasswordClient />
     </Suspense>
   )

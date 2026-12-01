@@ -1893,3 +1893,9 @@
 @media (prefers-reduced-motion: reduce) {
   .adminPage :is(button, a, input, select, textarea) { transition: none !important; animation: none !important; translate: none !important; }
 }
+
+.adminModuleEmpty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 380px; text-align: center; padding: 40px 24px; }
+.adminModuleEmptyIcon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--admin-accent-soft); color: var(--admin-accent); font-size: 26px; }
+.adminModuleEmpty h2 { margin: 0; font-size: 26px; }
+.adminModuleEmpty p { max-width: 52ch; color: var(--admin-muted); line-height: 1.8; margin: 0; }
+.adminModuleEmpty small { color: var(--admin-muted); }

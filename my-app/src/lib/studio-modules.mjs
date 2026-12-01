@@ -1,6 +1,7 @@
 import { mergeWebsiteKnowledge } from './studio-onboarding.mjs';
 
 export const STUDIO_MODULES = [
+  { id: 'tickets', category: 'features', no: 'Ticketsystem', en: 'Ticket system', hintNo: 'Følg opp saker og oppgaver fra kundene.', hintEn: 'Track customer requests and follow-up tasks.', infoNo: 'Legg til et ticketsystem når teamet trenger å følge opp saker over tid. Menneskelig support må være aktivert for at kundene skal kunne sende inn saker.', infoEn: 'Add tickets when your team needs to follow requests over time. Enable human support so visitors can submit requests.', design: 'tickets' },
   { id: 'company', category: 'knowledge', mandatory: true, no: 'Min bedrift', en: 'My business', hintNo: 'Navn, bransje og hva dere tilbyr.', hintEn: 'Name, industry and what you offer.', infoNo: 'Oppgi bedriftsnavn, bransje og en beskrivelse av hva dere tilbyr. Dette er grunnlaget for at assistenten skal forstå bedriften. Resten av feltene er valgfrie.', infoEn: 'Add your business name, industry and what you offer. This helps the assistant understand your business. The remaining fields are optional.', autofill: true },
   { id: 'chat', category: 'features', mandatory: true, no: 'Chat og språk', en: 'Chat and language', hintNo: 'AI-svar og standardspråk i chatten.', hintEn: 'AI replies and default chat language.', infoNo: 'Velg om assistenten skal svare automatisk, og hvilket språk knapper og faste tekster skal bruke. Ekstra språk legges til som egen modul.', infoEn: 'Choose automatic replies and the default interface language. Add extra languages as a separate module.' },
   { id: 'personality', category: 'personality', mandatory: true, no: 'Svarstil og regler', en: 'Response style and rules', hintNo: 'Personlighet, tone og grenser for svarene.', hintEn: 'Personality, tone and answer boundaries.', infoNo: 'Velg hvordan assistenten skal møte kundene, og hvilke regler den skal følge. En god standard er allerede lagt inn. Tilpass den til bedriften og lagre når du er fornøyd.', infoEn: 'Choose how the assistant greets visitors and which rules it follows. Review the supplied defaults and adjust them to your business.' },
@@ -39,6 +40,7 @@ export function getActiveStudioModules(assistant, settings = {}) {
     suggestions: assistant.faqSuggestionsEnabled, cards: assistant.conversationCardsEnabled,
     support: assistant.humanSupportEnabled, contact: assistant.contactSharing?.enabled,
     reviews: settings.reviewsEnabled, booking: assistant.integrations?.bookMeetings,
+    tickets: settings.tasksEnabled === true,
     actions: ['collectLeads', 'routeToPages', 'fetchOrderStatus'].some(key => assistant.integrations?.[key]),
   };
   return [...MANDATORY_STUDIO_MODULES, ...Object.keys(inferred).filter(key => inferred[key])];
@@ -76,6 +78,7 @@ export function removeStudioModule(assistant, settings, id) {
   const next = { ...assistant, studio: { ...state, added: state.added.filter(item => item !== id), configured: state.configured.filter(item => item !== id), designReviewed: state.designReviewed.filter(item => item !== id) } };
   let nextSettings = settings;
   if (id === 'support') { next.humanSupportEnabled = false; next.integrations = { ...next.integrations, handoffToHuman: false, createSupportTickets: false }; nextSettings = { ...settings, tasksEnabled: false, ticket: { ...settings.ticket, mode: 'off' } }; }
+  if (id === 'tickets') { next.integrations = { ...next.integrations, createSupportTickets: false }; nextSettings = { ...settings, tasksEnabled: false, ticket: { ...settings.ticket, mode: 'off' } }; }
   if (id === 'reviews') nextSettings = { ...settings, reviewsEnabled: false };
   if (id === 'contact') next.contactSharing = { ...next.contactSharing, enabled: false };
   if (id === 'languages') next.localization = { ...next.localization, enabled: false };
@@ -95,8 +98,14 @@ export function enableStudioModule(assistant, settings, id) {
   let nextSettings = settings;
   if (id === 'support') {
     next.humanSupportEnabled = true;
-    next.integrations = { ...next.integrations, handoffToHuman: true, createSupportTickets: settings.ticket?.allowVisitorCreation !== false };
-    nextSettings = { ...settings, tasksEnabled: true, ticket: { ...settings.ticket, mode: settings.ticket?.mode === 'always' ? 'always' : 'on-demand' } };
+    next.integrations = { ...next.integrations, handoffToHuman: true };
+  }
+  if (id === 'tickets') {
+    next.humanSupportEnabled = true;
+    const state = getStudioModuleState(next, settings);
+    next.studio = { ...state, added: [...new Set([...state.added, 'support', 'tickets'])] };
+    next.integrations = { ...next.integrations, handoffToHuman: true, createSupportTickets: true };
+    nextSettings = { ...settings, tasksEnabled: true, ticket: { ...settings.ticket, mode: settings.ticket?.mode === 'always' ? 'always' : 'on-demand', allowVisitorCreation: true } };
   }
   if (id === 'contact') next.contactSharing = { ...next.contactSharing, enabled: true };
   if (id === 'welcome') next.startCard = { text: next.startCard?.text || '', enabled: true };

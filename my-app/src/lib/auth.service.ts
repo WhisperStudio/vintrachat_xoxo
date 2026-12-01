@@ -1,3 +1,4 @@
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
 import { createFreshStudioAssistant } from '@/lib/studio-modules.mjs'
 import { accessRequest } from '@/lib/access-client';
 import { auth, db } from "@/lib/firebase";
@@ -593,7 +594,7 @@ export async function signUpWithEmail(
     if (!verificationResponse.ok || verificationPayload?.success === false) {
       return {
         success: false,
-        message: verificationPayload?.message || "Could not send verification email.",
+        message: (reportCustomerError('verification-delivery', 'signup'), 'verification-delivery'),
       };
     }
 
@@ -602,7 +603,7 @@ export async function signUpWithEmail(
       message: "Sjekk email for verifisering",
     };
   } catch (err: any) {
-    return { success: false, message: err.message };
+    return { success: false, message: (reportCustomerError(err, 'account-action'), err.code || 'unknown') };
   }
 }
 
@@ -631,7 +632,7 @@ export async function verifyEmail(token: string) {
 // ----------------------
 // SIGN IN
 // ----------------------
-export async function signInWithEmail(email: string, password: string) {
+export async function signInWithEmail(email: string, password: string, language: 'no' | 'en' = 'no') {
   const trimmedEmail = String(email || "").trim()
   const normalizedEmail = normalizeEmail(email)
 
@@ -670,36 +671,8 @@ export async function signInWithEmail(email: string, password: string) {
       redirectTo: "/admin",
     };
   } catch (err: any) {
-    const authError = err as AuthError
-    const code = authError.code || ""
-
-    if (
-      code === "auth/invalid-credential" ||
-      code === "auth/invalid-login-credentials" ||
-      code === "auth/user-not-found" ||
-      code === "auth/wrong-password"
-    ) {
-      return {
-        success: false,
-        message: "Feil email eller passord. Prøv igjen eller nullstill passordet ditt.",
-      }
-    }
-
-    if (code === "auth/invalid-email") {
-      return {
-        success: false,
-        message: "Emailadressen er ugyldig.",
-      }
-    }
-
-    if (code === "auth/too-many-requests") {
-      return {
-        success: false,
-        message: "For mange innloggingsforsøk. Vent litt og prøv igjen.",
-      }
-    }
-
-    return { success: false, message: authError.message || "Innlogging feilet" };
+    reportCustomerError(err, 'login')
+    return { success: false, message: customerErrorMessage(err, language) };
   }
 }
 
@@ -723,7 +696,7 @@ export async function requestPasswordReset(email: string) {
       message: data.message,
     };
   } catch (err: any) {
-    return { success: false, message: err.message };
+    return { success: false, message: (reportCustomerError(err, 'account-action'), customerErrorMessage(err)) };
   }
 }
 
@@ -748,7 +721,7 @@ export async function resetPassword(token: string, newPassword: string) {
     };
 
   } catch (err: any) {
-    return { success: false, message: err.message };
+    return { success: false, message: (reportCustomerError(err, 'account-action'), customerErrorMessage(err)) };
   }
 }
 
@@ -803,7 +776,7 @@ export async function getBusinessInfo(
       chatWidgetConfig,
         chatWidgets: normalizedWidgets.length
           ? normalizedWidgets
-          : chatWidgetConfig
+          : chatWidgetConfig && chatWidgetKey
             ? [{
                 id: chatWidgetKey || 'default-widget',
                 widgetKey: chatWidgetKey || String(data.chatWidgetKey || 'default-widget'),
@@ -847,6 +820,8 @@ export async function getBusinessInfo(
       billing: data.billing,
       onboarding: data.onboarding
         ? {
+            initialChoice: data.onboarding.initialChoice,
+            choiceCompletedAt: data.onboarding.choiceCompletedAt?.toDate?.() || data.onboarding.choiceCompletedAt || null,
             widgetSetupCompletedAt:
               data.onboarding.widgetSetupCompletedAt?.toDate?.() || data.onboarding.widgetSetupCompletedAt || null,
             tutorialCompletedAt:
@@ -941,7 +916,7 @@ export async function updateChatWidgetConfig(
 
     return { success: true, message: "Widget config oppdatert", widgetKey: targetWidgetKey };
   } catch (err: any) {
-    return { success: false, message: err.message };
+    return { success: false, message: (reportCustomerError(err, 'account-action'), customerErrorMessage(err)) };
   }
 }
 
@@ -957,7 +932,7 @@ export async function listChatWidgets(businessId: string) {
   }
 
   const legacyConfig = businessData.chatWidgetConfig as Partial<ChatWidgetConfig> | undefined
-  if (!legacyConfig) return []
+  if (!legacyConfig || !(businessData.chatWidgetKey || businessData.activeChatWidgetKey)) return []
 
   const legacyWidgetKey = String(businessData.chatWidgetKey || businessData.activeChatWidgetKey || 'main-widget')
   return [{
@@ -976,14 +951,15 @@ export async function createChatWidget(
   businessId: string,
   name?: string,
   templateWidgetKey?: string,
-  assistantConfigOverride?: Partial<ChatAssistantConfig>
+  assistantConfigOverride?: Partial<ChatAssistantConfig>,
+  startupPreset?: string
 ): Promise<{ success: boolean; message: string; widgetKey?: string }> {
   try {
     const user = auth.currentUser
     if (!user) return { success: false, message: 'Logg inn først.' }
     const response = await fetch('/api/widgets', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` },
-      body: JSON.stringify({ businessId, name, templateWidgetKey, assistantConfigOverride }) })
+      body: JSON.stringify({ businessId, name, templateWidgetKey, assistantConfigOverride, startupPreset }) })
     const result = await response.json()
     return response.ok ? result as { success: boolean; widgetKey: string; message: string }
       : { success: false, message: result.error || 'Kunne ikke opprette widget.' }
@@ -1090,6 +1066,6 @@ export async function updateChatAssistantConfig(
 
     return { success: true, message: 'AI config oppdatert' }
   } catch (err: any) {
-    return { success: false, message: err.message };
+    return { success: false, message: (reportCustomerError(err, 'account-action'), customerErrorMessage(err)) };
   }
 }

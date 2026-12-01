@@ -45,3 +45,11 @@
 .widgetInstallGuide :is(button, a, pre):focus-visible { outline: 3px solid var(--admin-accent, #126b62); outline-offset: 3px; }
 @media (max-width: 800px) { .widgetInstallSteps { grid-template-columns: 1fr; gap: 20px; } }
 .widgetInstallHelp { background-image: url('/images/quiet-arcs.svg'); background-size: 190px; background-position: right -65px bottom -100px; background-repeat: no-repeat; }
+
+.widgetStudioEmpty { text-align: center; align-items: center; padding: clamp(28px, 5vw, 60px); }
+.widgetStudioEmpty > svg { width: 132px; height: 132px; }
+.widgetStudioEmpty > p { max-width: 56ch; }
+.widgetStudioCreateForm { width: 100%; display: grid; gap: 20px; text-align: left; }
+.widgetStudioCreateForm fieldset { display: grid; gap: 12px; border: 1px solid var(--admin-border); padding: 20px; border-radius: 12px; }
+.widgetStudioPresetOption { display: flex; gap: 12px; align-items: center; cursor: pointer; font-size: 14px; line-height: 1.6; }
+.widgetStudioPresetOption input { accent-color: var(--admin-accent); width: 18px; height: 18px; }

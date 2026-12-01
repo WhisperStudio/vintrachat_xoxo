@@ -14,6 +14,7 @@ import {
   FiStar,
   FiUsers,
 } from 'react-icons/fi'
+import { getWorkspaceFeatures } from '@/lib/workspace-onboarding.mjs'
 import { useAuth } from '@/context/AuthContext'
 import { useVintraLanguage } from '@/lib/i18n'
 import {
@@ -44,6 +45,8 @@ export default function AdminOverviewPanel({
 }: Props) {
   const { dbUser, business } = useAuth()
   const { language } = useVintraLanguage()
+  const activeWidget = business?.chatWidgets?.find(widget => widget.widgetKey === selectedWidgetKey) || business?.chatWidgets?.[0]
+  const features = getWorkspaceFeatures(activeWidget)
   const no = language === 'no'
   const locale = no ? 'nb-NO' : 'en-GB'
   const [data, setData] = useState<{
@@ -63,9 +66,9 @@ export default function AdminOverviewPanel({
     setLoading(true)
     setError(false)
     Promise.all([
-      getSupportChats(dbUser.businessId),
-      getSupportTasks(dbUser.businessId),
-      getBusinessFeedback(dbUser.businessId),
+      features.support ? getSupportChats(dbUser.businessId) : Promise.resolve([]),
+      features.tickets ? getSupportTasks(dbUser.businessId) : Promise.resolve([]),
+      features.reviews ? getBusinessFeedback(dbUser.businessId) : Promise.resolve([]),
     ])
       .then(([chats, tasks, feedback]) => {
         if (cancelled) return
@@ -81,7 +84,7 @@ export default function AdminOverviewPanel({
     return () => {
       cancelled = true
     }
-  }, [dbUser?.businessId, revision])
+  }, [dbUser?.businessId, revision, features.support, features.tickets, features.reviews])
 
   const inWidget = (item: { widgetKey?: string }) =>
     !selectedWidgetKey || item.widgetKey === selectedWidgetKey
@@ -168,6 +171,7 @@ export default function AdminOverviewPanel({
     })[status]
   const unavailable = !data || error
 
+  if (!activeWidget) return <div className="adminOverview"><section className="infoCard adminModuleEmpty"><span className="adminEyebrow">{no ? 'DITT ARBEIDSROM' : 'YOUR WORKSPACE'}</span><h1>{no ? 'Velkommen til ' : 'Welcome to '}{business?.name || 'Vintra'}</h1><p>{no ? 'Du har valgt å starte uten chatbot. Utforsk teamet og innstillingene, eller legg til din første chatbot når du er klar.' : 'You chose to start without a chatbot. Explore your team and settings, or add your first chatbot when you are ready.'}</p><button type="button" className="primaryBtn" onClick={() => onNavigate('widgets')}>{no ? 'Legg til en ny chatbot' : 'Add a new chatbot'}<FiArrowRight /></button><button type="button" className="adminTextButton" onClick={onStartTutorial}>{no ? 'Vis meg rundt' : 'Show me around'}</button></section></div>
   return (
     <div className="adminOverview">
       <div className="adminPageHeading">
@@ -212,7 +216,7 @@ export default function AdminOverviewPanel({
         </div>
       )}
       <div className="adminMetricGrid" aria-busy={loading}>
-        {metrics.map(({ label, value, detail, icon: Icon, tab, tone }) => (
+        {metrics.filter(metric => metric.tab === 'feedback' ? features.reviews : metric.tab === 'tasks' ? features.tickets : metric.tab === 'chats' ? features.support : true).map(({ label, value, detail, icon: Icon, tab, tone }) => (
           <button
             className="adminMetric"
             key={tab}
@@ -440,7 +444,7 @@ export default function AdminOverviewPanel({
             )}
           </div>
         </section>
-        <section className="adminOverviewCard">
+        {features.tickets && <section className="adminOverviewCard">
           <div className="adminCardHeading">
             <div>
               <h2>{no ? 'På arbeidslisten' : 'On your list'}</h2>
@@ -512,7 +516,7 @@ export default function AdminOverviewPanel({
             {no ? 'Åpne oppgaver' : 'Open tasks'}
             <FiArrowRight />
           </button>
-        </section>
+        </section>}
       </div>
       <div className="adminQuickLinks">
         <button onClick={() => onNavigate('widgets')}>

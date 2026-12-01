@@ -2,7 +2,7 @@
 
 import LoadingAnimation from '@/components/LoadingAnimation'
 
-import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import Link from 'next/link'
 import { APP_THEME_EVENT, resolveAppThemePreference, writeAppThemePreference } from '@/lib/theme-preference'
 import { type SiteSeason, normalizeSiteSeason } from '@/lib/seasonal-theme'
@@ -120,6 +120,7 @@ type VintraAnalytics = {
 }
 
 type VintraSummary = {
+  customerErrors?: Array<{ id: string; code: string; source: string; createdAt: string | null }>
   adminEmail: string | null
   totals: {
     businesses: number
@@ -153,9 +154,10 @@ type DraftState = {
   forceSelectedModelOnly: boolean
 }
 
-type VintraTab = 'overview' | 'businesses' | 'gemini' | 'database'
+type VintraTab = 'errors' | 'overview' | 'businesses' | 'gemini' | 'database'
 
 const TAB_LABELS: Array<{ id: VintraTab; label: string; icon: ReactElement }> = [
+  { id: 'errors', label: 'Feilanalyse', icon: <FiActivity /> },
   { id: 'overview', label: 'Overview', icon: <FiBarChart2 /> },
   { id: 'businesses', label: 'Businesses', icon: <FiDatabase /> },
   { id: 'gemini', label: 'Gemini', icon: <FiTool /> },
@@ -355,6 +357,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [activeTab, setActiveTab] = useState<VintraTab>('overview')
+  const deletionInProgress = useRef(false)
   const [confirmBusinessDelete, setConfirmBusinessDelete] = useState(false)
   const [confirmUserDelete, setConfirmUserDelete] = useState<Record<string, boolean>>({})
   const [confirmCategoryDelete, setConfirmCategoryDelete] = useState<Record<string, boolean>>({})
@@ -427,8 +430,17 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
       extraInstructions: selectedBusiness.assistantConfig?.extraInstructions || '',
       forceSelectedModelOnly: selectedBusiness.assistantConfig?.forceSelectedModelOnly ?? false,
     })
-    setConfirmBusinessDelete(false)
   }, [selectedBusiness])
+
+  useEffect(() => {
+    setConfirmBusinessDelete(false)
+    setConfirmUserDelete({})
+    setConfirmCategoryDelete({})
+  }, [selectedBusiness?.id])
+
+  useEffect(() => {
+    deletionInProgress.current = busy || confirmBusinessDelete || Object.values(confirmUserDelete).some(Boolean) || Object.values(confirmCategoryDelete).some(Boolean)
+  }, [busy, confirmBusinessDelete, confirmUserDelete, confirmCategoryDelete])
 
   const buildSummaryUrl = (model?: string | null, strictModelOnly = false) => {
     const params = new URLSearchParams()
@@ -485,6 +497,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     if (!firebaseUser || !isAllowed) return
     void loadSummary()
     const interval = window.setInterval(() => {
+      if (deletionInProgress.current) return
       void loadSummary()
     }, 30000)
 
@@ -542,9 +555,10 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const deleteBusiness = async () => {
-    if (!selectedBusiness) return
+    if (!selectedBusiness || !confirmBusinessDelete || busy) return
     setBusy(true)
     setStatusMessage('')
+    setError('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}`, {
@@ -555,7 +569,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not delete business')
 
-      setStatusMessage('Business deleted')
+      setSummary(current => current ? { ...current, businesses: current.businesses.filter(business => business.id !== selectedBusiness.id) } : current)
+      setStatusMessage('Bedriften og tilhørende data er slettet fra databasen.')
       setConfirmBusinessDelete(false)
       setSelectedBusinessId(null)
       await loadSummary()
@@ -591,20 +606,20 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const removeCategory = async (categoryId: string) => {
-    if (!selectedBusiness) return
+    if (!selectedBusiness || !confirmCategoryDelete[categoryId] || busy) return
     setBusy(true)
     setStatusMessage('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}/categories`, {
         method: 'DELETE',
-        body: JSON.stringify({ categoryId, confirm: true }),
+        body: JSON.stringify({ categoryId, confirm: confirmCategoryDelete[categoryId] }),
       })
 
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not remove category')
 
-      setStatusMessage('Category removed')
+      setStatusMessage('Kategorien er slettet fra bedriftens database.')
       setConfirmCategoryDelete((current) => ({ ...current, [categoryId]: false }))
       await loadSummary()
     } catch (nextError) {
@@ -615,20 +630,20 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const removeUser = async (userId: string) => {
-    if (!selectedBusiness) return
+    if (!selectedBusiness || !confirmUserDelete[userId] || busy) return
     setBusy(true)
     setStatusMessage('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}/users/${userId}`, {
         method: 'DELETE',
-        body: JSON.stringify({ confirm: true }),
+        body: JSON.stringify({ confirm: confirmUserDelete[userId] }),
       })
 
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not remove user')
 
-      setStatusMessage('User removed')
+      setStatusMessage('Medlemskapet er slettet fra bedriftens database.')
       setConfirmUserDelete((current) => ({ ...current, [userId]: false }))
       await loadSummary()
     } catch (nextError) {
@@ -669,7 +684,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   if (loading) {
     return (
       <main className={`workspaceTheme vintraAdminShell ${embedded ? "vintraAdminEmbedded" : ""}`} data-admin-theme={theme}>
-        <div className="vintraAdminLoading"><LoadingAnimation label="Loading Vintra admin?" /></div>
+        <div className="vintraAdminLoading"><LoadingAnimation label="Loading Vintra admin…" /></div>
       </main>
     )
   }
@@ -742,6 +757,16 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         />
       </section>
 
+      {activeTab === 'errors' && (
+        <section className="vintraAdminCard">
+          <h2>Feilanalyse</h2>
+          <p>De siste {summary?.customerErrors?.length || 0} rapporterte feilene (maks 200). Nettleserrapporter er ikke bekreftede driftsfeil.</p>
+          {!summary?.customerErrors?.length ? <p>Ingen feil er registrert.</p> : <>
+            <ul>{Object.entries(summary.customerErrors.reduce<Record<string, number>>((counts, error) => { counts[error.code] = (counts[error.code] || 0) + 1; return counts }, {})).sort((a, b) => b[1] - a[1]).map(([code, count]) => <li key={code}>{code}: {count}</li>)}</ul>
+            <div style={{ overflowX: 'auto' }}><table><caption>Siste rapporterte feil</caption><thead><tr><th scope="col">Tidspunkt</th><th scope="col">Handling</th><th scope="col">Feilkode</th></tr></thead><tbody>{summary.customerErrors.map(error => <tr key={error.id}><td>{formatDate(error.createdAt)}</td><td>{error.source}</td><td>{error.code}</td></tr>)}</tbody></table></div>
+          </>}
+        </section>
+      )}
       {activeTab === 'overview' ? (
         <section className="vintraAdminPanel vintraAdminDetails">
           <div className="vintraAdminSectionHeader">
@@ -1004,7 +1029,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     <div className="vintraAdminSectionHeader">
                       <div>
                         <h3>Users</h3>
-                        <p>Remove user access with an extra confirmation checkmark.</p>
+                        <p>Slett medlemskapet fra denne bedriften. Brukerens innloggingskonto beholdes.</p>
                       </div>
                       <span>{selectedBusiness.userCount}</span>
                     </div>
@@ -1032,7 +1057,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                                   }))
                                 }
                               />
-                              <span>Confirm removal</span>
+                              <span>Jeg bekrefter at dette slettes permanent fra bedriftens database.</span>
                             </label>
                             <button
                               type="button"
@@ -1041,7 +1066,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                               disabled={busy || !confirmUserDelete[user.id]}
                             >
                               <FiTrash2 />
-                              Remove user
+                              Slett medlemskap
                             </button>
                           </article>
                         ))
@@ -1114,8 +1139,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                 <div className="vintraAdminSection">
                   <div className="vintraAdminSectionHeader">
                     <div>
-                      <h3>Delete business</h3>
-                      <p>This permanently removes the business, users, chats, and support tasks.</p>
+                      <h3>Slett bedrift</h3>
+                      <p>Dette sletter bedriften og alle tilhørende data fra databasen, inkludert medlemmer, widgets, samtaler, AI-logger, tilbakemeldinger og oppgaver.</p>
                     </div>
                     <span className="vintraAdminStatus status-offline">Danger zone</span>
                   </div>
@@ -1125,7 +1150,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       checked={confirmBusinessDelete}
                       onChange={(event) => setConfirmBusinessDelete(event.target.checked)}
                     />
-                    <span>I understand this action cannot be undone.</span>
+                    <span>Jeg forstår at bedriften og tilhørende data slettes permanent fra databasen. Dette kan ikke angres.</span>
                   </label>
                   <button
                     type="button"

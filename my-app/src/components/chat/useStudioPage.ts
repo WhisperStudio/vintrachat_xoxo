@@ -35,5 +35,11 @@ export default function useStudioPage() {
       window.history.replaceState(window.history.state, '', url); setPage(null)
     }
   }
-  return { page, open, back }
+  const overview = () => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('studioPage')
+    window.history.replaceState(window.history.state, '', url)
+    setPage(null)
+  }
+  return { page, open, back, overview }
 }

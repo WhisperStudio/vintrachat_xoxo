@@ -1,3 +1,4 @@
+import { authEmailSender } from '@/lib/auth-email'
 import { signRecord } from '@/lib/auth-records.server'
 import crypto from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     })
 
     await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL!,
+      from: authEmailSender(),
       to: normalizedEmail,
       subject: message.subject,
       html: message.html,

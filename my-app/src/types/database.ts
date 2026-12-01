@@ -34,6 +34,8 @@ export interface Business {
 }
 
 export interface BusinessOnboardingState {
+  initialChoice?: 'none' | 'chat' | 'support' | 'tickets';
+  choiceCompletedAt?: Date | null;
   widgetSetupCompletedAt?: Date | null;
   tutorialCompletedAt?: Date | null;
 }

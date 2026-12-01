@@ -13,7 +13,7 @@ export default function StudioModuleList({ category, assistant, settings, no, on
   category: 'features' | 'knowledge' | 'personality'; assistant: ChatAssistantConfig; settings: ChatWidgetConfig['settings']; no: boolean;
   onOpen: (id: string) => void; onAdd: (id: string) => void; onRemove: (id: string) => Promise<boolean>;
 }) {
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(() => typeof window !== 'undefined' && category === 'features' && new URL(window.location.href).searchParams.get('moduleCatalog') === '1')
   const active = getActiveStudioModules(assistant, settings)
   const modules = STUDIO_MODULES.filter(item => item.category === category && active.includes(item.id))
   const available = STUDIO_MODULES.filter(item => item.category === category && !active.includes(item.id))

@@ -1,5 +1,6 @@
 'use client'
 
+import AccountStudioGuide from '@/components/chat/AccountStudioGuide'
 import TourLauncher from '@/components/TourLauncher'
 import Header from '@/components/header'
 import VintraHost from '@/svgs/VintraHost'
@@ -406,6 +407,8 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const t = chatWidgetBuilderI18n[language]
   const builderExtraText = chatWidgetBuilderExtraI18n[language]
 
+  const [accountGuideStep, setAccountGuideStep] = useState<number | null>(null)
+  const accountGuideStarted = useRef('')
   const [tourStep, setTourStep] = useState<number | null>(null)
   const [tourProgress, setTourProgress] = useState<{ completed: number[]; moduleId: string | null; designChanged: boolean }>(createStudioTourProgress)
   const [pendingTourAdvance, setPendingTourAdvance] = useState<number | null>(null)
@@ -423,7 +426,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const [setupFinished, setSetupFinished] = useState(false)
   const [knowledgeReviewed, setKnowledgeReviewed] = useState(false)
   const [setupError, setSetupError] = useState('')
-  const { page: studioPage, open: navigateStudioPage, back: backFromStudioPage } = useStudioPage()
+  const { page: studioPage, open: navigateStudioPage, back: backFromStudioPage, overview: studioOverview } = useStudioPage()
   const editingModule = studioPage?.kind === 'module' ? studioPage.id : null
   useEffect(() => {
     if (pendingTourAdvance === null || studioPage) return
@@ -441,6 +444,18 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const [assistantConfigDraft, setAssistantConfigDraft] = useState<ChatAssistantConfig>(createDefaultAssistantConfig())
   const isSetup = !setupFinished && (setupMode || assistantConfigDraft.setupCompleted === false)
   const [hasLoadedDbConfig, setHasLoadedDbConfig] = useState(false)
+  useEffect(() => {
+    if (!signedIn) return
+    const sync = () => {
+      const params = new URL(window.location.href).searchParams
+      const category = params.get('studioCategory')
+      if (['features', 'knowledge', 'personality', 'design'].includes(category || '')) setWorkspaceMode(category as 'features' | 'knowledge' | 'personality' | 'design')
+      if (params.get('studioTour') === '1') setAccountGuideStep(0)
+    }
+    sync(); window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [signedIn])
+
   const [previewScenario, setPreviewScenario] = useState<'welcome' | 'conversation' | 'start-card' | 'tickets' | 'contact' | 'reviews'>('welcome')
   const [previewSession, setPreviewSession] = useState(0)
   useEffect(() => {
@@ -464,6 +479,13 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const [savedSnapshot, setSavedSnapshot] = useState(() => createStudioSnapshot(defaultInputs, createDefaultAssistantConfig()))
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop')
   const [selectedWidgetKey, setSelectedWidgetKey] = useState('')
+  useEffect(() => {
+    if (!signedIn || !isSetup || !selectedWidgetKey || !hasLoadedDbConfig || accountGuideStarted.current === selectedWidgetKey) return
+    accountGuideStarted.current = selectedWidgetKey
+    try { if (localStorage.getItem('vintra:account-studio-guide:' + selectedWidgetKey) === 'seen') return } catch {}
+    setAccountGuideStep(0)
+  }, [signedIn, isSetup, selectedWidgetKey, hasLoadedDbConfig])
+
   const [hoveredDesignSection, setHoveredDesignSection] = useState<BuilderSectionKey | null>(null)
   const [previewHighlightTarget, setPreviewHighlightTarget] = useState<PreviewHighlightTarget | null>(null)
   const [previewFlashTarget, setPreviewFlashTarget] = useState<PreviewHighlightTarget | null>(null)
@@ -1187,11 +1209,25 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
     <div className="studioTourProgress" aria-hidden="true">{tourCopy.map((_, index) => <i key={index} data-complete={index <= (tourStep ?? 0)} />)}</div>
     <div className="studioTourActions"><button type="button" onClick={finishTour}>{no ? 'Hopp over' : 'Skip tour'}</button>{tourStep! > 0 && <button type="button" onClick={() => moveTour(tourStep! - 1)}>{no ? 'Forrige' : 'Previous'}</button>}{canContinueStudioTour(tourStep, tourProgress) && <button type="button" className="save-btn" onClick={() => tourStep === 6 ? finishTour() : moveTour(tourStep! + 1)}>{tourStep === 6 ? (no ? 'La meg prøve!' : 'Let me try!') : tourStep === 0 ? (no ? 'Vis meg rundt' : 'Show me around') : (no ? 'Neste' : 'Next')}</button>}</div></div>
   </aside></StudioTourAnchor>
+  const stopAccountGuide = () => {
+    try { localStorage.setItem('vintra:account-studio-guide:' + selectedWidgetKey, 'seen') } catch {}
+    setAccountGuideStep(null)
+  }
+  const moveAccountGuide = (step: number) => {
+    setAccountGuideStep(step)
+    studioOverview()
+    if (step === 1) setWorkspaceMode('knowledge')
+    else if (step === 2) setWorkspaceMode('personality')
+    else if (step === 4) setWorkspaceMode('design')
+    else setWorkspaceMode('features')
+  }
+  const accountGuide = signedIn && accountGuideStep !== null && <AccountStudioGuide step={accountGuideStep} no={no} busy={isSaving} editing={Boolean(studioPage && (studioPage.kind === 'module' || studioPage.id !== 'overview'))} onStep={moveAccountGuide} onSkip={stopAccountGuide} onSave={() => { void saveConfig().then(saved => { if (saved) stopAccountGuide() }) }} />
   if (loading) return <main className="chatbuilder-page builder-loading"><LoadingAnimation label={no ? 'Laster arbeidsområdet…' : 'Loading your workspace…'} /></main>
   if (studioPage) {
     const title = studioPage.kind === 'module' ? (selectedModule ? (no ? selectedModule.no : selectedModule.en) : (no ? 'Modulen er ikke lagt til' : 'Module not added')) : studioPage.id === 'overview' ? 'Design' : studioPage.id === 'presets' ? (no ? 'Ferdige designstiler' : 'Design presets') : activeSection.label
     return <StudioFocusPage title={title} no={no} onBack={backFromStudioPage} backDisabled={isSaving} aside={studioPage.kind === 'design' ? <><button type="button" className="studioMobilePreviewButton" onClick={() => setMobilePreviewOpen(true)} aria-haspopup="dialog"><FiEye aria-hidden="true" />{no ? 'Vis chatten' : 'Show chat'}</button>{studioPreview}</> : undefined}>
       {tourPanel}
+      {accountGuide}
       {studioPage.kind === 'module' ? selectedModule ? <StudioModuleEditor key={selectedModule.id + selectedWidgetKey} module={selectedModule} assistant={assistantConfigDraft} settings={inputs.settings} no={no} saving={isSaving} onClose={closeModule} onSave={saveModule} /> : <p>{no ? 'Legg til modulen fra oversikten før du konfigurerer den.' : 'Add this module from the overview before configuring it.'}</p> : studioPage.id === 'overview' ? designIndex : <div className="studioFocusedDesign">{studioPage.id === 'presets' ? designPresets : designControls}<footer className="studioFocusedDesignFooter"><span role="status">{savingText}</span><button className="save-btn" type="button" disabled={isSaving} onClick={() => void saveDesignDraft()}>{isSaving ? (no ? 'Lagrer…' : 'Saving…') : signedIn ? (no ? 'Lagre design' : 'Save design') : (no ? 'Lagre i utkast' : 'Save to draft')}</button></footer></div>}
     </StudioFocusPage>
   }
@@ -1212,7 +1248,9 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
         if (!signedIn && (event.target as HTMLElement).closest('a[href="/auth/login"]')) { event.preventDefault(); event.stopPropagation(); continueWithAccount() }
       }}>
         {tourPanel}
+        {accountGuide}
         {!signedIn && !embedded && !guestTour && <TourLauncher no={no} onClick={() => moveTour(0)} />}
+        {signedIn && accountGuideStep === null && <TourLauncher no={no} onClick={() => moveAccountGuide(0)} />}
         {signedIn && (accountError || !dbUser || !business) && (
           <div className="studioAccountNotice" role="alert">
             <strong>{no ? 'Du er logget inn, men arbeidsområdet kunne ikke lastes.' : 'You are signed in, but your workspace could not be loaded.'}</strong>

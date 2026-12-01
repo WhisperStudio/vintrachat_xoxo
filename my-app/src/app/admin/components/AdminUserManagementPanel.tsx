@@ -765,9 +765,9 @@ export default function AdminUserManagementPanel() {
               {language === 'no' ? 'TEAMET DITT' : 'YOUR TEAM'}
             </PageEyebrow>
             <PageTitle>{text.title}</PageTitle>
-            <LoadingAnimation label={text.loading} />
           </PageTitleBlock>
         </PageHero>
+        <LoadingAnimation label={text.loading} />
       </PageShell>
     )
   }

@@ -1,5 +1,7 @@
 'use client'
 
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
+
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import Link from 'next/link'
@@ -28,9 +30,9 @@ export default function ForgotPasswordPage() {
     try {
       const result = await requestPasswordReset(email.trim())
       if (result.success) setSubmitted(true)
-      else setError(result.message || (no ? 'Kunne ikke sende lenken. Prøv igjen.' : 'Could not send the link. Please try again.'))
+      else setError(customerErrorMessage(result.message, language))
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (no ? 'Noe gikk galt. Prøv igjen.' : 'Something went wrong. Please try again.'))
+      reportCustomerError(err, 'auth-page'); setError(customerErrorMessage(err, language))
     } finally { setLoading(false) }
   }
 

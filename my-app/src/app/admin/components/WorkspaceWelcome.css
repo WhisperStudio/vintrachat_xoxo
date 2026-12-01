@@ -1,0 +1,19 @@
+.workspaceWelcome { max-width: 1000px; margin: auto; padding: clamp(20px, 4vw, 56px); color: var(--admin-text); }
+.workspaceWelcomeIntro { max-width: 680px; margin: 0 auto 32px; text-align: center; }
+.workspaceWelcomeIntro > svg { display: block; width: 142px; height: 142px; margin: 0 auto 16px; }
+.workspaceWelcome h1 { font-size: clamp(26px, 3vw, 38px); line-height: 1.2; margin: 14px 0; letter-spacing: -.03em; }
+.workspaceWelcomeIntro p { color: var(--admin-muted); font-size: 15px; line-height: 1.8; }
+.workspaceWelcomeChoices, .workspaceWelcomePresets { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspaceWelcomeChoices button, .workspaceWelcomePresets label { position: relative; display: flex; align-items: flex-start; flex-direction: column; gap: 14px; padding: 26px; border: 1px solid var(--admin-border); border-radius: 16px; color: inherit; background: var(--admin-surface); text-align: left; font: inherit; cursor: pointer; }
+.workspaceWelcomeChoices button:hover, .workspaceWelcomePresets label[data-selected='true'] { border-color: var(--admin-accent); background: var(--admin-accent-soft); }
+.workspaceWelcomeChoices svg, .workspaceWelcomePresets svg { color: var(--admin-accent); font-size: 26px; }
+.workspaceWelcomeChoices span, .workspaceWelcomePresets span { color: var(--admin-muted); font-size: 14px; line-height: 1.7; }
+.workspaceWelcomePresets { border: 0; padding: 0; margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workspaceWelcomePresets legend { margin-bottom: 16px; font-size: 14px; font-weight: 600; }
+.workspaceWelcomePresets input { position: absolute; top: 20px; right: 20px; accent-color: var(--admin-accent); width: 18px; height: 18px; }
+.workspaceWelcomeActions { display: flex; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.workspaceWelcomeActions button { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--admin-border); border-radius: 10px; padding: 12px 20px; background: var(--admin-surface); color: inherit; font: inherit; cursor: pointer; }
+.workspaceWelcomeActions .primaryBtn { background: var(--admin-accent); color: white; }
+.workspaceWelcome button:focus-visible, .workspaceWelcome label:focus-within { outline: 3px solid var(--admin-accent); outline-offset: 4px; }
+.workspaceWelcome button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 680px) { .workspaceWelcomeChoices, .workspaceWelcomePresets { grid-template-columns: 1fr; } .workspaceWelcomeActions { flex-wrap: wrap; } }

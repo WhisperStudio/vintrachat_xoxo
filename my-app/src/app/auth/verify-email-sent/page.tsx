@@ -4,7 +4,7 @@ import VerifyEmailSentClient from './VerifyEmailSentClient'
 
 export default function VerifyEmailSentPage() {
   return (
-    <Suspense fallback={<LoadingAnimation label="Laster..." />}>
+    <Suspense fallback={<LoadingAnimation placement="page" label="Laster..." />}>
       <VerifyEmailSentClient />
     </Suspense>
   )

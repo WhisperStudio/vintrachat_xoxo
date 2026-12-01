@@ -1,5 +1,7 @@
 'use client'
 
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
+
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import { useRouter } from 'next/navigation'
@@ -88,10 +90,10 @@ export default function SignupPage() {
       if (result.success) {
         router.push(`/auth/verify-email-sent?email=${encodeURIComponent(email)}`)
       } else {
-        setError(result.message)
+        setError(customerErrorMessage(result.message, language))
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : text.failed)
+      reportCustomerError(err, 'auth-page'); setError(customerErrorMessage(err, language))
     } finally {
       setLoading(false)
     }

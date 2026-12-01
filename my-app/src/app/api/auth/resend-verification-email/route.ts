@@ -1,3 +1,4 @@
+import { authEmailSender } from '@/lib/auth-email'
 import { authLinkOrigin } from '@/lib/auth-link-origin'
 import { signRecord, validRecord } from '@/lib/auth-records.server'
 import crypto from 'node:crypto'
@@ -78,7 +79,7 @@ export async function POST(req: NextRequest) {
     });
 
     const delivery = await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL!,
+      from: authEmailSender(),
       to: normalizedEmail,
       subject: message.subject,
       html: message.html,

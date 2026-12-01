@@ -1,5 +1,7 @@
 'use client'
 
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
+
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import { useRouter } from 'next/navigation'
@@ -43,7 +45,7 @@ export default function LoginPage() {
     setLoginLoading(true)
 
     try {
-      const result = await signInWithEmail(email, password)
+      const result = await signInWithEmail(email, password, language)
 
       if (result.success) {
         // The provider must finish loading the verified account before the
@@ -57,7 +59,7 @@ export default function LoginPage() {
         setError(result.message)
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : text.login.failed)
+      reportCustomerError(err, 'auth-page'); setError(customerErrorMessage(err, language))
     } finally {
       setLoginLoading(false)
     }
@@ -71,7 +73,7 @@ export default function LoginPage() {
         <p>{language === 'no' ? 'Logg inn og fortsett der du slapp.' : 'Sign in and pick up where you left off.'}</p>
       </div>
       {loading ? (
-        <div className="nordicAuthLoading" role="status"><LoadingAnimation label={text.loading} /></div>
+        <div className="nordicAuthLoading"><LoadingAnimation label={text.loading} /></div>
       ) : (
         <>
           <form className="nordicAuthForm" onSubmit={handleSubmit} aria-busy={loginLoading}>

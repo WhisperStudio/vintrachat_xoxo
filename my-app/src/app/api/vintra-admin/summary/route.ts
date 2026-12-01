@@ -336,7 +336,10 @@ export async function GET(req: NextRequest) {
         ? aggregateAnalytics.totalMessages / aggregateAnalytics.totalSessions
         : 0
 
+    const errorSnapshot = await adminDb.collection('customer_errors').orderBy('createdAt', 'desc').limit(200).get()
+    const customerErrors = errorSnapshot.docs.map(doc => ({ id: doc.id, code: String(doc.data().code || 'unknown'), source: String(doc.data().source || 'unknown'), createdAt: toIso(doc.data().createdAt) }))
     return NextResponse.json({
+      customerErrors,
       adminEmail: adminUser.email || null,
       totals: {
         businesses: businesses.length,

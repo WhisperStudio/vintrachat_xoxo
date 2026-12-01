@@ -1,5 +1,7 @@
 'use client'
 
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
+
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import Link from 'next/link'
@@ -33,9 +35,9 @@ export default function ResetPasswordClient() {
     try {
       const result = await resetPassword(token, password)
       if (result.success) { setSuccess(true); setPassword(''); setConfirmPassword('') }
-      else setError(result.message || (no ? 'Kunne ikke oppdatere passordet. Be om en ny lenke og prøv igjen.' : 'Could not update your password. Request a new link and try again.'))
+      else setError(customerErrorMessage(result.message, language))
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : (no ? 'Noe gikk galt. Prøv igjen.' : 'Something went wrong. Please try again.'))
+      reportCustomerError(err, 'auth-page'); setError(customerErrorMessage(err, language))
     } finally { setLoading(false) }
   }
 

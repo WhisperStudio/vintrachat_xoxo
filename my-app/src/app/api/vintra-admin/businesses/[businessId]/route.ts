@@ -261,19 +261,14 @@ export async function DELETE(
       return NextResponse.json({ error: 'Business not found' }, { status: 404 })
     }
 
-    const usersSnap = await businessRef.collection('users').get()
-    const chatsSnap = await businessRef.collection('supportChats').get()
-    const tasksSnap = await businessRef.collection('supportTasks').get()
-    const widgetsSnap = await businessRef.collection('chatWidgets').get()
-
-    const batch = adminDb.batch()
-    usersSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref))
-    chatsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref))
-    tasksSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref))
-    widgetsSnap.docs.forEach((docSnap) => batch.delete(docSnap.ref))
-    batch.delete(businessRef)
-
-    await batch.commit()
+    // Delete every subcollection, including nested documents, without a single
+    // write batch's size limit. Keep the parent until cleanup succeeds so a
+    // failed operation can be retried from the admin page.
+    const collections = await businessRef.listCollections()
+    for (const collection of collections) {
+      await adminDb.recursiveDelete(collection)
+    }
+    await businessRef.delete()
 
     return NextResponse.json({ success: true })
   } catch (error) {

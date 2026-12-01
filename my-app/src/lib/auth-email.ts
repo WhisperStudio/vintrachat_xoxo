@@ -47,7 +47,7 @@ function buildAuthEmailTemplate({
 <div style="display:none;max-height:0;overflow:hidden;">${escapeHtml(preheader)}</div>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;">
-<tr><td style="padding:0 0 24px;font-size:24px;font-weight:700;">Vintra<span style="color:#326989;">Chat</span></td></tr>
+<tr><td style="padding:0 0 24px;font-size:24px;font-weight:700;">Vintra Nordic</td></tr>
 <tr><td bgcolor="#ffffff" style="padding:32px 24px;border:1px solid #e2e7ec;border-radius:12px;">
 <p style="margin:0 0 18px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#607482;">${escapeHtml(eyebrow)}</p>
 <h1 style="margin:0 0 24px;font-size:28px;line-height:1.2;">${escapeHtml(title)}</h1>
@@ -70,8 +70,8 @@ export function buildVerificationEmail(args: {
   language?: 'no' | 'en';
 }) {
   const no = args.language === 'no';
-  const subject = no ? 'Bekreft e-postadressen din – VintraChat' : 'Verify your email address – VintraChat';
-  const intro = no ? 'Bekreft e-postadressen din for å gjøre kontoen klar. Deretter kan du fortsette til VintraChat.' : 'Confirm your email address to finish setting up your account. Then you can continue to VintraChat.';
+  const subject = no ? 'Bekreft e-postadressen din – Vintra Nordic' : 'Verify your email address – Vintra Nordic';
+  const intro = no ? 'Bekreft e-postadressen din for å gjøre kontoen klar. Deretter kan du fortsette til Vintra Nordic.' : 'Confirm your email address to finish setting up your account. Then you can continue to Vintra Nordic.';
   const note = no ? 'Lenken er gyldig i 24 timer. Hvis du allerede er innlogget i samme nettleser, åpnes kontoen automatisk etter bekreftelsen.' : 'This link is valid for 24 hours. If you’re signed in using the same browser, your account opens automatically after confirmation.';
   return {
     subject,
@@ -79,7 +79,7 @@ export function buildVerificationEmail(args: {
     html: buildAuthEmailTemplate({
       language: args.language, preheader: subject,
       eyebrow: no ? 'Din konto' : 'Your account',
-      title: no ? 'Velkommen til VintraChat.' : 'Welcome to VintraChat.',
+      title: no ? 'Velkommen til Vintra Nordic.' : 'Welcome to Vintra Nordic.',
       intro, note,
       ctaLabel: no ? 'Bekreft e-postadresse' : 'Verify email address',
       ctaHref: args.verificationLink,
@@ -111,4 +111,11 @@ export function buildPasswordResetEmail(args: {
       recipientName: args.recipientName,
     }),
   };
+}
+
+export function authEmailSender() {
+ const configured = process.env.RESEND_FROM_EMAIL || ''
+ const address = configured.match(/<([^<>]+)>/)?.[1] || configured.trim()
+ if (!address || /[\r\n<>]/.test(address)) throw new Error('Missing email sender configuration')
+ return 'Vintra Nordic <' + address + '>'
 }

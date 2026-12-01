@@ -4,8 +4,11 @@ export function resolveWidgetFlow(settings = {}, assistant = {}) {
   const contact = settings.contactForm || {};
   const review = settings.reviewPage || {};
   const mode = ['off', 'on-demand', 'always'].includes(ticket.mode) ? ticket.mode : 'on-demand';
-  const supportEnabled = mode !== 'off' && assistant.humanSupportEnabled !== false;
-  const ticketsEnabled = supportEnabled && (settings.tasksEnabled === true || ticket.mode === 'always' || ticket.mode === 'on-demand');
+  const modular = assistant.studio?.version === 1;
+  const supportEnabled = modular ? assistant.humanSupportEnabled === true : mode !== 'off' && assistant.humanSupportEnabled !== false;
+  const ticketsEnabled = supportEnabled && (modular
+    ? settings.tasksEnabled === true && mode !== 'off'
+    : settings.tasksEnabled === true || ticket.mode === 'always' || ticket.mode === 'on-demand');
   return {
     supportEnabled,
     ticketsEnabled,

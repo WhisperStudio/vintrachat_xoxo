@@ -100,7 +100,7 @@ test('mail endpoints report delivery errors and include localized HTML and plain
         '@/lib/auth-link-origin': { authLinkOrigin: () => 'https://app.example.test' },
         '@/lib/auth-records.server': { signRecord: () => 'signature', validRecord: () => false },
         '@/lib/firebase-admin': { adminAuth: { verifyIdToken: async () => ({ uid: 'owner', email: 'owner@example.test' }), getUser: async () => ({ emailVerified: false }) }, adminDb: { collection: () => ({ doc: () => ref }) } },
-        '@/lib/auth-email': { buildVerificationEmail: ({ language, verificationLink }) => { assert.equal(language, 'no'); assert.match(verificationLink, /^https:\/\/app.example.test\/auth\/verify-email\?token=/); return { subject: 'Bekreft', html: '<p>Bekreft</p>', text: 'Bekreft' }; } },
+        '@/lib/auth-email': { authEmailSender: () => 'Vintra Nordic <hello@example.test>', buildVerificationEmail: ({ language, verificationLink }) => { assert.equal(language, 'no'); assert.match(verificationLink, /^https:\/\/app.example.test\/auth\/verify-email\?token=/); return { subject: 'Bekreft', html: '<p>Bekreft</p>', text: 'Bekreft' }; } },
         '@/lib/pending-auth.server': { hashOpaqueToken: () => 'hash' },
         '@/lib/server-rate-limit': { consumeServerRateLimit: async () => ({ allowed: true }) },
         '@/lib/vintra-admin': { normalizeEmail: value => value },
@@ -112,6 +112,7 @@ test('mail endpoints report delivery errors and include localized HTML and plain
       assert.equal(response.status, fail ? 500 : 200);
       assert.equal((await response.json()).success, !fail);
       assert.equal(sent.text, 'Bekreft');
+      assert.equal(sent.from, 'Vintra Nordic <hello@example.test>');
     }
   }
 });

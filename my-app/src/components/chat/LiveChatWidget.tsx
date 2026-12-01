@@ -1053,7 +1053,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   if (!config) {
     return (
       <div className="widget-frame-shell">
-        <div className="widget-frame-fallback">{error || <LoadingAnimation label="Loading widget?" />}</div>
+        <div className="widget-frame-fallback">{error || <LoadingAnimation label="Loading widget…" />}</div>
       </div>
     )
   }

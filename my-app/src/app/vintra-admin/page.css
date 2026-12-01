@@ -747,3 +747,6 @@
 .vintraAdminSearch input { width: 100%; padding: 10px 12px; border: 1px solid var(--admin-input-border); border-radius: 6px; background: var(--admin-surface); color: var(--admin-text); }
 .vintraAdminListItem { width: 100%; text-align: left; }
 .vintraAdminShell :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--admin-focus-ring); outline-offset: 3px; }
+
+/* The loading state occupies the workspace, centered on both axes. */
+.vintraAdminLoading { max-width: none; margin: 0; min-height: calc(100dvh - 64px); padding: 0; display: grid; place-items: center; border: 0; box-shadow: none; background: transparent; }

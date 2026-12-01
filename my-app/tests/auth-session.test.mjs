@@ -43,6 +43,7 @@ function provider({ profile = async u => ({ id: u.uid, businessId: u.uid }), bus
   };
   const context = { exports: {}, console, Error, setTimeout: () => 1, clearTimeout: () => {},
     require: name => {
+      if (name === '@/lib/customer-errors') return { customerErrorMessage: () => 'Please try again.', reportCustomerError: () => {} };
       if (name === 'react') return { ...React, default: React };
       if (name === '@/lib/firebase') return { auth };
       if (name === '@/lib/auth.service') return service;
@@ -67,7 +68,8 @@ test('profile server failure retains the session, denies workspace access, and s
   assert.equal(state.firebaseUser.uid, 'alice');
   assert.equal(state.isAuthenticated, false);
   assert.equal(state.loading, false);
-  assert.match(state.error, /configuration/);
+  assert.match(state.error, /try again/);
+  assert.doesNotMatch(state.error, /configuration/);
   failed = false;
   await state.refreshCurrentUser();
   state = session.read();

@@ -1,5 +1,7 @@
 "use client";
 
+import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors';
+
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { auth } from '@/lib/firebase';
 import { User as FirebaseUser } from "firebase/auth";
@@ -68,7 +70,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       if (request !== accountRequest.current) return;
       accountRequest.current += 1;
-      setError(err instanceof Error ? err.message : 'Kunne ikke hente kontoen. Prøv igjen.');
+      reportCustomerError(err, 'load-account');
+      setError(authUser && !authUser.emailVerified ? 'Verifiser e-postadressen din.' : customerErrorMessage(err));
       setLoading(false);
     } finally {
       if (request === accountRequest.current) setLoading(false);

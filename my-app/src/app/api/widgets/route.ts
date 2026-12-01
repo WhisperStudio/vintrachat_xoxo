@@ -6,6 +6,7 @@ import { accessRole } from '@/lib/access/service.mjs'
 import { getEffectiveBusinessPlan, getPlanLimits, sanitizeChatWidgetConfigForPlan } from '@/lib/subscription'
 import { mergeWidgetConfig } from '@/lib/widget.server'
 import { BillingError } from '@/lib/billing/service.mjs'
+import { buildWorkspacePreset, WORKSPACE_PRESETS } from '@/lib/workspace-onboarding.mjs'
 import { createFreshStudioAssistant } from '@/lib/studio-modules.mjs'
 
 export async function POST(req: NextRequest) {
@@ -17,6 +18,7 @@ export async function POST(req: NextRequest) {
     catch { throw new BillingError(401, 'Logg inn på nytt.') }
     const body = await req.json()
     if (typeof body.businessId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.businessId)) throw new BillingError(400, 'Ugyldig bedrift.')
+    if (body.startupPreset && !WORKSPACE_PRESETS.filter(preset => preset !== 'none').includes(body.startupPreset)) throw new BillingError(400, 'Invalid starting point.')
     const db = getAdminDb(), ref = db.doc(`businesses/${body.businessId}`), widgetKey = randomUUID()
     await db.runTransaction(async tx => {
       const business = await tx.get(ref)
@@ -36,9 +38,11 @@ export async function POST(req: NextRequest) {
       config.settings = { ...config.settings, tasksEnabled: false, reviewsEnabled: false, ticket: { ...config.settings?.ticket, mode: 'off' } }
       const assistantConfig = body.assistantConfigOverride || source?.assistantConfig || data?.chatAssistantConfig
       if (assistantConfig && (typeof assistantConfig !== 'object' || Array.isArray(assistantConfig))) throw new BillingError(400, 'Ugyldig assistentoppsett.')
+      const preset = buildWorkspacePreset(body.startupPreset || 'chat', createFreshStudioAssistant(assistantConfig || {}), config.settings)
+      config.settings = { ...config.settings, ...preset.settings }
       tx.create(ref.collection('chatWidgets').doc(widgetKey), {
         widgetKey, name, config: JSON.parse(JSON.stringify(config)),
-        assistantConfig: createFreshStudioAssistant(assistantConfig || {}),
+        assistantConfig: preset.assistant,
         isDefault: false, createdAt: new Date(), updatedAt: new Date(),
       })
       // Serialize concurrent creates even when both collection queries start empty.

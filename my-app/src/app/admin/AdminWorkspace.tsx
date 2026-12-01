@@ -1,5 +1,10 @@
 'use client'
 
+import WorkspaceWelcome from './components/WorkspaceWelcome'
+import AdminModuleEmpty from './components/AdminModuleEmpty'
+import VintraGuide from '@/components/chat/VintraGuide'
+import { getWorkspaceFeatures, needsWorkspaceWelcome } from '@/lib/workspace-onboarding.mjs'
+
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import Link from 'next/link'
@@ -14,7 +19,7 @@ import { db } from '@/lib/firebase'
 import { isVintraAdminEmail } from '@/lib/vintra-admin'
 import { useActiveWidgetSelection } from '@/lib/active-widget'
 import { useRouter } from 'next/navigation'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { FiArrowLeft, FiArrowRight, FiArrowUpRight, FiCheck, FiChevronLeft, FiChevronRight, FiMoon, FiSun, FiGrid, FiMessageSquare, FiCheckSquare, FiStar, FiBarChart2, FiUsers, FiLayers, FiSettings, FiMenu, FiX, FiLogOut, FiHelpCircle, FiSliders, FiCreditCard, FiLayout } from 'react-icons/fi'
 import { businessAdminI18n, useVintraLanguage } from '@/lib/i18n'
@@ -94,12 +99,6 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const menuButtonRef = useRef<HTMLButtonElement | null>(null)
-  const [tutorialSpotlight, setTutorialSpotlight] = useState<{
-    top: number
-    left: number
-    width: number
-    height: number
-  } | null>(null)
   const supportItems: Array<{ tab: AdminTab; label: string }> = [
     { tab: 'chats', label: text.sidebar.chats },
     { tab: 'tasks', label: text.sidebar.tasks },
@@ -115,6 +114,18 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
     { tab: 'settings', label: text.sidebar.settings },
   ]
 
+  const widgetList = business?.chatWidgets || []
+  const { selectedWidgetKey, setSelectedWidgetKey } = useActiveWidgetSelection(
+    dbUser?.businessId,
+    widgetList,
+    business?.activeChatWidgetKey || ''
+  )
+  const selectedWidget =
+    widgetList.find((widget) => widget.widgetKey === selectedWidgetKey) ||
+    widgetList.find((widget) => widget.widgetKey === business?.activeChatWidgetKey) ||
+    widgetList[0] ||
+    null
+  const features = getWorkspaceFeatures(selectedWidget)
   const visibleTabs = useMemo(() => {
     if (!dbUser) {
       return ['overview'] as AdminTab[]
@@ -127,28 +138,19 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       'widgets',
       'websites',
       'settings',
-      'feedback',
+      ...(features.reviews ? ['feedback'] : []),
       'chats',
       'tasks',
       'builder',
       'subscriptions',
       ...(firebaseUser?.emailVerified && isVintraAdminEmail(firebaseUser.email) ? ['vintra'] : []),
     ]
-  }, [dbUser, firebaseUser])
+  }, [dbUser, firebaseUser, features.reviews])
   const visibleSupportItems = supportItems.filter((item) => visibleTabs.includes(item.tab))
   const visibleFeedbackItems = feedbackItems.filter((item) => visibleTabs.includes(item.tab))
   const visibleAdminItems = adminItems.filter((item) => visibleTabs.includes(item.tab))
-  const widgetList = business?.chatWidgets || []
-  const { selectedWidgetKey, setSelectedWidgetKey } = useActiveWidgetSelection(
-    dbUser?.businessId,
-    widgetList,
-    business?.activeChatWidgetKey || ''
-  )
-  const selectedWidget =
-    widgetList.find((widget) => widget.widgetKey === selectedWidgetKey) ||
-    widgetList.find((widget) => widget.widgetKey === business?.activeChatWidgetKey) ||
-    widgetList[0] ||
-    null
+
+  const needsWelcome = Boolean(firebaseUser && needsWorkspaceWelcome(business, firebaseUser.uid))
   const resolvedWidgetKey = selectedWidget?.widgetKey || ''
   const activeTabTitle =
     activeTab === 'overview'
@@ -180,7 +182,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
   useEffect(() => {
     if (loading || !business || !firebaseUser) return
-    if (needsStudioSetup(business, firebaseUser.uid)) {
+    if (needsStudioSetup(business, firebaseUser.uid) && business.onboarding?.initialChoice) {
       setSetupInProgress(true)
       setActiveTab('widgets')
     }
@@ -207,8 +209,8 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
     autoTourStarted.current = firebaseUser?.uid || ''
     setSetupInProgress(false)
     setTutorialStepIndex(0)
-    setTutorialActive(true)
-    setActiveTab('overview')
+    setTutorialActive(false)
+    setActiveTab('widgets')
   }
 
   useEffect(() => {
@@ -233,7 +235,6 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
   const closeTutorial = async (persist = false) => {
     setTutorialActive(false)
-    setTutorialSpotlight(null)
 
     if (!persist) {
       return
@@ -264,11 +265,22 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
     })
   }
 
+  const openFeatureCatalog = () => {
+    setTutorialActive(false)
+    setActiveTab('widgets')
+    const params = new URLSearchParams(window.location.search)
+    params.set('section', 'widgets'); params.set('studioSection', 'studio')
+    params.set('studioCategory', 'features'); params.set('moduleCatalog', '1')
+    params.delete('studioPage')
+    router.replace('/admin?' + params.toString(), { scroll: false })
+  }
+
   const handleSidebarTabClick = (tab: AdminTab, itemId?: string) => {
     setSelectedItemId(itemId)
     setActiveTab(tab)
     const params = new URLSearchParams(window.location.search)
     params.set('section', tab)
+    for (const key of ['studioPage', 'studioCategory', 'moduleCatalog', 'studioTour', 'studioSection']) params.delete(key)
     router.replace('/admin?' + params.toString(), { scroll: false })
 
     if (mobileNavOpen) window.requestAnimationFrame(() => document.getElementById('admin-workspace')?.focus())
@@ -342,59 +354,6 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       setActiveTab(nextStep.tab)
     }
   }, [activeTab, tutorialActive, tutorialStepIndex, tutorialSteps])
-
-  useLayoutEffect(() => {
-    if (!tutorialActive) {
-      setTutorialSpotlight(null)
-      return
-    }
-
-    const updateSpotlight = () => {
-      const target = activeTutorialStep?.targetRef()
-      if (!target) {
-        setTutorialSpotlight(null)
-        return
-      }
-
-      const rect = target.getBoundingClientRect()
-      const padding = 14
-
-      setTutorialSpotlight({
-        top: Math.max(10, rect.top - padding),
-        left: Math.max(10, rect.left - padding),
-        width: rect.width + padding * 2,
-        height: rect.height + padding * 2,
-      })
-    }
-
-    updateSpotlight()
-    const raf = window.requestAnimationFrame(updateSpotlight)
-    window.addEventListener('resize', updateSpotlight)
-    window.addEventListener('scroll', updateSpotlight, true)
-
-    return () => {
-      window.cancelAnimationFrame(raf)
-      window.removeEventListener('resize', updateSpotlight)
-      window.removeEventListener('scroll', updateSpotlight, true)
-    }
-  }, [activeTab, activeTutorialStep, tutorialActive, tutorialStepIndex])
-
-  useEffect(() => {
-    if (!tutorialActive) return
-    const coach = document.querySelector<HTMLElement>('.adminTutorialCoachCard')
-    coach?.focus()
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { setTutorialActive(false); tutorialOrbRef.current?.focus() }
-      if (event.key === 'Tab') {
-        const items = Array.from(coach?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || [])
-        const first = items[0], last = items.at(-1)
-        if (event.shiftKey && (document.activeElement === first || document.activeElement === coach)) { event.preventDefault(); last?.focus() }
-        if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
-      }
-    }
-    document.addEventListener('keydown', handleKey)
-    return () => document.removeEventListener('keydown', handleKey)
-  }, [tutorialActive])
 
   if (loading) return <main className="adminLoading" aria-busy="true"><LoadingAnimation label={text.loading} /></main>
   if (!isAuthenticated || !dbUser) return null
@@ -499,6 +458,9 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
             </div>
           </header>
           <section className="adminContent" id="admin-workspace" tabIndex={-1} aria-label={activeTabTitle}>
+          {needsWelcome ? <WorkspaceWelcome onComplete={preset => { setSetupInProgress(preset !== 'none'); setActiveTab(preset === 'none' ? 'overview' : 'widgets') }} /> : <>
+          {tutorialActive && activeTutorialStep && <VintraGuide no={no} step={tutorialStepIndex} total={tutorialSteps.length} title={activeTutorialStep.title} description={activeTutorialStep.description} onSkip={() => void closeTutorial(true)} onBack={tutorialStepIndex > 0 ? () => goToTutorialStep(tutorialStepIndex - 1) : undefined} onNext={() => tutorialStepIndex >= tutorialMaxStepIndex ? void closeTutorial(true) : goToTutorialStep(tutorialStepIndex + 1)} />}
+
           {activeTab === 'overview' && <AdminOverviewPanel key={dbUser.businessId} selectedWidgetKey={resolvedWidgetKey}
             onNavigate={handleSidebarTabClick} showTutorial={showTutorial} onStartTutorial={openTutorial} />}
 
@@ -510,18 +472,18 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
           {activeTab === 'chats' && (
             <div ref={chatsPanelRef}>
-              <AdminChatsPanel
+              {!features.support ? <AdminModuleEmpty module="support" hasWidget={Boolean(selectedWidget)} no={no} onAdd={() => openFeatureCatalog()} /> : <AdminChatsPanel
                 hideWidgetPicker
                 initialChatId={selectedItemId}
                 selectedWidgetKey={resolvedWidgetKey}
                 onWidgetSelected={setSelectedWidgetKey}
-              />
+              />}
             </div>
           )}
 
           {activeTab === 'tasks' && (
             <div ref={tasksPanelRef}>
-              <AdminTasksPanel initialTaskId={selectedItemId} selectedWidgetKey={resolvedWidgetKey} />
+              {!features.tickets ? <AdminModuleEmpty module="tickets" hasWidget={Boolean(selectedWidget)} no={no} onAdd={() => openFeatureCatalog()} /> : <AdminTasksPanel initialTaskId={selectedItemId} selectedWidgetKey={resolvedWidgetKey} />}
             </div>
           )}
 
@@ -548,6 +510,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
                 onWidgetSelected={setSelectedWidgetKey}
                 setupMode={setupInProgress}
                 onSetupComplete={finishStudioSetup}
+                onGuideComplete={() => { setActiveTab('overview'); openTutorial() }}
               />
             </div>
           )}
@@ -635,123 +598,10 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
               </div>
             </div>
           )}
+          </>}
           </section>
         </div>
 
-        {tutorialActive && tutorialSpotlight ? (
-          <>
-            <div
-              className="adminTutorialBackdrop adminTutorialBackdropTop"
-              style={{ height: `${tutorialSpotlight.top}px` }}
-            />
-            <div
-              className="adminTutorialBackdrop adminTutorialBackdropLeft"
-              style={{
-                top: `${tutorialSpotlight.top}px`,
-                left: '0px',
-                width: `${tutorialSpotlight.left}px`,
-                height: `${tutorialSpotlight.height}px`,
-              }}
-            />
-            <div
-              className="adminTutorialBackdrop adminTutorialBackdropRight"
-              style={{
-                top: `${tutorialSpotlight.top}px`,
-                left: `${tutorialSpotlight.left + tutorialSpotlight.width}px`,
-                right: '0px',
-                height: `${tutorialSpotlight.height}px`,
-              }}
-            />
-            <div
-              className="adminTutorialBackdrop adminTutorialBackdropBottom"
-              style={{
-                top: `${tutorialSpotlight.top + tutorialSpotlight.height}px`,
-                left: '0px',
-                right: '0px',
-                bottom: '0px',
-              }}
-            />
-            <div
-              className="adminTutorialSpotlight"
-              style={{
-                top: `${tutorialSpotlight.top}px`,
-                left: `${tutorialSpotlight.left}px`,
-                width: `${tutorialSpotlight.width}px`,
-                height: `${tutorialSpotlight.height}px`,
-              }}
-            />
-            <div className="adminTutorialCoach">
-              <div className="adminTutorialCoachCard" role="dialog" aria-modal="true" aria-labelledby="admin-guide-title" tabIndex={-1}>
-                <div className="adminTutorialCoachTop">
-                  <span className="adminTutorialCoachStep">
-                    {text.tutorial.step} {tutorialStepIndex + 1} {text.tutorial.of} {tutorialSteps.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="adminTutorialCoachSkip"
-                    onClick={() => void closeTutorial(true)}
-                  >
-                    {text.tutorial.finish}
-                  </button>
-                </div>
-
-                <h3 id="admin-guide-title">{activeTutorialStep?.title}</h3>
-                <p>{activeTutorialStep?.description}</p>
-
-                {activeTutorialStep?.ctaHref ? (
-                  <button
-                    type="button"
-                    className="adminTutorialCoachCta"
-                    onClick={() => router.push(activeTutorialStep.ctaHref || '/admin?section=builder')}
-                  >
-                    {activeTutorialStep.ctaLabel || text.tutorial.steps.topNav.cta}
-                    <FiArrowUpRight />
-                  </button>
-                ) : null}
-
-                <div className="adminTutorialQuickNav">
-                  {tutorialSteps.map((step, index) => (
-                    <button
-                      key={step.id}
-                      type="button"
-                      className={index === tutorialStepIndex ? 'active' : ''}
-                      onClick={() => goToTutorialStep(index)}
-                    >
-                      {step.title}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="adminTutorialCoachNav">
-                  <button
-                    type="button"
-                    className="adminTutorialNavBtn"
-                    onClick={() => goToTutorialStep(tutorialStepIndex - 1)}
-                    disabled={tutorialStepIndex === 0}
-                  >
-                    <FiArrowLeft />
-                    {text.tutorial.back}
-                  </button>
-                  <button
-                    type="button"
-                    className="adminTutorialNavBtn adminTutorialNavBtnPrimary"
-                    onClick={() => {
-                      if (tutorialStepIndex >= tutorialMaxStepIndex) {
-                        void closeTutorial(true)
-                        return
-                      }
-
-                      goToTutorialStep(tutorialStepIndex + 1)
-                    }}
-                  >
-                    {tutorialStepIndex >= tutorialMaxStepIndex ? text.tutorial.finish : text.tutorial.next}
-                    <FiArrowRight />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </>
-        ) : null}
       </main>
     </>
   )

@@ -23,11 +23,12 @@ export async function DELETE(
       return NextResponse.json({ error: 'User not found' }, { status: 404 })
     }
 
-    await userRef.delete()
-
-    await adminDb.collection('businesses').doc(businessId).update({
+    const batch = adminDb.batch()
+    batch.delete(userRef)
+    batch.update(adminDb.collection('businesses').doc(businessId), {
       updatedAt: FieldValue.serverTimestamp(),
     })
+    await batch.commit()
 
     return NextResponse.json({ success: true })
   } catch (error) {
