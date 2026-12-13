@@ -1,3 +1,4 @@
+import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import { getConversationCardAction, normalizeConversationCards } from '@/lib/conversation-cards'
 import { getBuiltinWidgetTranslations } from '@/lib/widget-builtin-translations.mjs'
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
@@ -684,6 +685,9 @@ export async function GET(
   const forceOpen = req.nextUrl.searchParams.get('open') === '1'
 
   const script = `(function () {
+  var getWidgetChannels = ${getWidgetChannels.toString()};
+  var normalizeChannelPlacement = ${normalizeChannelPlacement.toString()};
+  var safeMascotUrl = ${safeMascotUrl.toString()};
   var WIDGET_KEY = ${serializeForJs(widgetKey)};
   var ORIGIN = ${serializeForJs(origin)};
   var DEBUG_MODE = ${debugMode ? 'true' : 'false'};
@@ -1100,6 +1104,10 @@ export async function GET(
     assistantConfig: null,
     configLoaded: false,
     messages: [],
+    aiMessages: [],
+    supportMessages: [],
+    channelDrafts: { chats: storedDraftValue, support: '' },
+    supportSessionId: window.localStorage.getItem('vintra-support-session:' + WIDGET_KEY) || storedSessionId,
     supportStatus: storedSupportStatus,
     supportPolling: false,
     supportSnapshot: '',
@@ -1450,12 +1458,41 @@ export async function GET(
     };
   }
 
+  function switchChannel(channel) {
+    var available = getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled);
+    if (available.indexOf(channel) < 0 || state.sending) return;
+    if (state.activePanel === 'support') state.supportMessages = state.messages;
+    if (state.activePanel === 'chats') state.aiMessages = state.messages;
+    state.channelDrafts[state.activePanel] = state.inputValue;
+    state.activePanel = channel;
+    state.messages = channel === 'support' ? state.supportMessages : state.aiMessages;
+    state.inputValue = state.channelDrafts[channel] || '';
+    state.error = '';
+  }
+
+  function updateSupportMessages(messages) {
+    state.supportMessages = Array.isArray(messages) ? messages.map(mapMessage) : [];
+    if (state.activePanel === 'support') updateMessages(state.supportMessages);
+    else if (state.supportMessages.some(function (message) { return message.role === 'support'; })) state.hasUnreadWhileClosed = true;
+  }
+
+  function channelNavigationMarkup() {
+    var channels = getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled);
+    if (channels.length < 2) return '';
+    var placement = normalizeChannelPlacement(state.config.settings && state.config.settings.channelPlacement);
+    var label = function (channel) { return channel === 'chats' ? 'AI chat' : channel === 'support' ? 'Human support' : 'Tickets'; };
+    var buttons = channels.map(function (channel) { return '<button type="button" data-widget-panel="' + channel + '" aria-pressed="' + (state.activePanel === channel) + '"' + (state.sending ? ' disabled' : '') + '>' + label(channel) + '</button>'; }).join('');
+    return '<nav class="widget-channel-nav widget-channel-nav--' + placement + '" aria-label="Conversations">' + (placement === 'menu' ? '<details><summary>' + label(state.activePanel) + '</summary><div>' + buttons + '</div></details>' : buttons) + '</nav>';
+  }
+
   function updateMessages(nextMessages) {
     var normalized = Array.isArray(nextMessages) ? nextMessages.map(mapMessage) : [];
     var previousLast = state.messages.length ? state.messages[state.messages.length - 1] : null;
     var nextLast = normalized.length ? normalized[normalized.length - 1] : null;
 
     state.messages = normalized;
+    if (state.activePanel === 'support') state.supportMessages = normalized;
+    else state.aiMessages = normalized;
 
     if (
       nextLast &&
@@ -1717,9 +1754,9 @@ export async function GET(
     var supportConversationMarkup = state.supportStatus && state.supportStatus !== 'closed'
       ? '<article class="widget-task-card"><div class="widget-task-card__top"><strong>Human support</strong><span class="widget-task-badge">' +
         escapeHtml(state.supportStatus === 'open' ? 'Connected' : state.supportStatus === 'ai-active' ? 'AI assistant active' : 'Waiting for support') +
-        '</span></div><p>Replies from the team arrive in this conversation.</p><button type="button" class="widget-feedback-secondary" data-widget-panel="chats">Open conversation</button></article>'
+        '</span></div><p>Replies from the team arrive in this conversation.</p><button type="button" class="widget-feedback-secondary" data-widget-panel="support">Open conversation</button></article>'
       : '';
-    var contactMarkup = getFlow().allowVisitorCreation && !state.tasks.length && !state.supportStatus && !state.ticketSubmitted
+    var contactMarkup = getFlow().allowVisitorCreation && !state.tasks.length && !state.ticketSubmitted
       ? (state.contactSaved
             ? '<p class="widget-panel-empty">Using your saved contact details.</p>'
             : '<label class="widget-feedback-field"><span>' + escapeHtml(pageCopy('contactForm', 'nameLabel', 'Name')) + '</span><input class="widget-ticket-contact" data-contact-field="name" autocomplete="name" value="' + escapeHtml(state.handoffName) + '" /></label>' +
@@ -1759,13 +1796,13 @@ export async function GET(
     var bodyStyle = (config && config.bodyStyle) || {};
     var typingIconMarkup = renderConfiguredWidgetIconSlot(getInterfaceIcon('aiIcon', getInterfaceIcon('heroIcon', '')));
     var supportTypingIconMarkup = renderConfiguredWidgetIconSlot(getInterfaceIcon('supportIcon', ''));
-    var waitingLine = state.supportStatus === 'needs-human'
+    var waitingLine = state.activePanel === 'support' && state.supportStatus === 'needs-human'
       ? '<div class="chat-status-line">Waiting for a support assistant</div>'
       : '';
-    var typingMarkup = state.sending && !state.awaitingVisitorName && state.supportStatus !== 'needs-human' && state.supportStatus !== 'open'
+    var typingMarkup = state.sending && state.activePanel === 'chats' && !state.awaitingVisitorName
       ? '<div class="message message-bot message--assistant message-typing" aria-live="polite" aria-label="Assistant is typing">' + (typingIconMarkup ? '<span class="message-role-icon">' + typingIconMarkup + '</span>' : '') + '<div class="typing-dots"><span></span><span></span><span></span></div></div>'
       : '';
-    var supportTypingMarkup = state.supportStatus === 'open' && state.supportTypingAt && (Date.now() - new Date(state.supportTypingAt).getTime() < 4500)
+    var supportTypingMarkup = state.activePanel === 'support' && state.supportStatus === 'open' && state.supportTypingAt && (Date.now() - new Date(state.supportTypingAt).getTime() < 4500)
       ? '<div class="message message-support message--support message-typing" aria-live="polite" aria-label="Support is typing">' + (supportTypingIconMarkup ? '<span class="message-role-icon">' + supportTypingIconMarkup + '</span>' : '') + '<div class="typing-dots"><span></span><span></span><span></span></div></div>'
       : '';
 
@@ -2046,14 +2083,17 @@ export async function GET(
     }
   }
 
+  var lastSupportPollAt = 0;
   async function syncSupportChat() {
+    if (document.hidden || (!state.open && Date.now() - lastSupportPollAt < 15000)) return;
+    lastSupportPollAt = Date.now();
     if (!getFlow().supportEnabled) return;
     if (!state.sessionId) return;
     if (state.sending) return;
 
     try {
       var response = await fetch(
-        ORIGIN + '/api/widget/support?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.sessionId),
+        ORIGIN + '/api/widget/support?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.supportSessionId || state.sessionId),
         {
           mode: 'cors',
           headers: {
@@ -2128,7 +2168,7 @@ export async function GET(
 
       state.supportSnapshot = nextSnapshot;
       setSupportStatus(nextStatus);
-      updateMessages(nextMessages);
+      updateSupportMessages(nextMessages);
 
       if (!hasResumableSupportStatus(state.supportStatus)) {
         stopSupportPolling();
@@ -2150,7 +2190,7 @@ export async function GET(
   var visitorTypingTimer = null;
 
   async function updateVisitorTyping(isTyping) {
-    if (!state.sessionId || !(state.supportStatus === 'needs-human' || state.supportStatus === 'open')) {
+    if (!state.sessionId || state.activePanel !== 'support' || !(state.supportStatus === 'needs-human' || state.supportStatus === 'open')) {
       return;
     }
 
@@ -2177,7 +2217,7 @@ export async function GET(
 
     try {
       var response = await fetch(
-        ORIGIN + '/api/widget/tasks?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.sessionId),
+        ORIGIN + '/api/widget/tasks?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.supportSessionId || state.sessionId),
         {
           mode: 'cors',
           headers: widgetHeaders()
@@ -2202,7 +2242,7 @@ export async function GET(
     if (!getFlow().allowVisitorCreation) return;
     var contactError = validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone });
     if (contactError) { state.taskNotice = contactError; render(); return; }
-    if (!state.sessionId || state.taskSubmitting || state.ticketSubmitted || state.tasks.length || state.supportStatus) return;
+    if (!state.sessionId || state.taskSubmitting || state.ticketSubmitted || state.tasks.length) return;
     var transcript = state.messages.map(function (message) {
       return (message.role === 'user' ? 'Visitor: ' : message.role === 'support' ? 'Support: ' : 'Assistant: ') + String(message.text || '');
     }).join('\\n');
@@ -2212,6 +2252,7 @@ export async function GET(
     var ticketTitle = String(latestVisitorMessage && latestVisitorMessage.text || currentDraft || 'Contact request').slice(0, 100);
     var ticketDescription = String(transcript || 'The visitor asked to be contacted.').slice(-5000);
 
+    if (!state.supportSessionId) { state.supportSessionId = state.sessionId; window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId); }
     state.taskSubmitting = true;
     state.taskNotice = '';
     render();
@@ -2223,7 +2264,7 @@ export async function GET(
         mode: 'cors',
         body: JSON.stringify({
           widgetKey: WIDGET_KEY,
-          sessionId: state.sessionId,
+          sessionId: state.supportSessionId || state.sessionId,
           title: ticketTitle,
           description: ticketDescription,
           visitorName: state.handoffName || '',
@@ -2345,7 +2386,8 @@ export async function GET(
       state.starterCardPageIndex = 0;
       state.supportTypingAt = '';
       setSupportStatus('needs-human');
-      if (humanSupportJson.humanAvailable) state.activePanel = 'tasks';
+      state.supportSessionId = state.sessionId;
+      window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
 
       var humanSupportAck = {
         id: 'assistant-' + Date.now(),
@@ -2354,7 +2396,9 @@ export async function GET(
         createdAt: new Date().toISOString()
       };
 
-      updateMessages(state.messages.concat([humanSupportAck]));
+      updateSupportMessages(state.aiMessages.concat([humanSupportAck]));
+      state.sending = false;
+      switchChannel('support');
       state.supportSnapshot = JSON.stringify({
         status: 'needs-human',
         messageCount: Number(humanSupportJson.messageCount || state.messages.length || 0),
@@ -2728,10 +2772,31 @@ export async function GET(
         return;
       }
 
+      if (button.classList.contains('widget-reset-chat')) {
+        if (state.sending) return;
+        state.sessionId = crypto.randomUUID();
+        writeStoredSessionId(state.sessionId);
+        state.aiMessages = [];
+        state.messages = [];
+        state.inputValue = '';
+        state.channelDrafts.chats = '';
+        state.activeConversationCardId = '';
+        state.faqSuggestionsDismissed = false;
+        state.starterCardPageIndex = 0;
+        state.activePanel = 'chats';
+        state.awaitingVisitorName = false;
+        state.handoffFormOpen = false;
+        writeStoredHandoffValue(null);
+        writeStoredDraftValue('');
+        state.error = '';
+        CAPTCHA_TOKEN = '';
+        render(); focusComposerInput(); return;
+      }
+      if (button.classList.contains('widget-start-support')) { state.awaitingVisitorName = true; state.handoffFormOpen = true; render(); return; }
       if (button.hasAttribute('data-widget-panel')) {
         if (state.awaitingVisitorName || state.feedbackOpen) { closeActiveForm(); return; }
         var nextPanel = String(button.getAttribute('data-widget-panel') || 'chats');
-        state.activePanel = nextPanel;
+        switchChannel(nextPanel);
         render();
         var body = mount.querySelector('.chat-body');
         if (body) body.scrollTop = nextPanel === 'tasks' ? 0 : body.scrollHeight;
@@ -2872,7 +2937,7 @@ export async function GET(
       return;
     }
 
-    if (!getFlow().ticketsEnabled) state.activePanel = 'chats';
+    if (getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled).indexOf(state.activePanel) < 0) switchChannel(getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled)[0] || 'chats');
     if (!getFlow().supportEnabled) { state.supportStatus = ''; state.awaitingVisitorName = false; }
     showHost();
 
@@ -2934,6 +2999,7 @@ export async function GET(
       ? getTaskPanelMarkup()
       : (showStarterCards ? starterCardsMarkup : '<div class="widget-message-thread" role="log" aria-live="polite">' + getMessagesMarkup(config) + '</div>' + getFaqSuggestionsMarkup());
 
+    if (state.activePanel === 'support') panelMarkup = '<div class="widget-support-intro"><strong>Human support</strong><p>' + (state.supportStatus === 'open' ? 'Connected to the team' : state.supportStatus === 'needs-human' ? 'Waiting for a reply. You can keep using AI chat.' : 'Start a conversation with the team.') + '</p>' + (state.supportStatus !== 'open' && state.supportStatus !== 'needs-human' ? '<button type="button" class="widget-start-support">Contact the team</button>' : '') + '</div>' + panelMarkup;
     mount.className = 'vintra-widget vintra-root position-' + position;
     applyViewportStateToMount();
     var shouldShowWidget = state.open;
@@ -2971,14 +3037,17 @@ export async function GET(
               '</div>' +
             '</div>' +
             '<div class="chat-header-actions">' + languageSelectorMarkup() +
+              (state.activePanel === 'chats' ? '<button type="button" class="widget-reset-chat" aria-label="New AI conversation" title="New AI conversation"' + (state.sending ? ' disabled' : '') + '>&#8635;</button>' : '') +
               (state.activePanel === 'chats' && getFlow().reviewHeaderButton ? '<button type="button" class="widget-review-open" aria-label="Leave a review" title="Leave a review">&#9734;</button>' : '') +
               (state.open ? '<button type="button" class="close-btn' + (headerStyle.showCloseButton ? '' : ' widget-mobile-close-only') + '" aria-label="Close chat">' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('closeIcon', 'FiX')) || '<span class="widget-svg-icon widget-svg-icon--text" aria-hidden="true">×</span>') + '</button>' : '') +
             '</div>' +
           '</div>' +
+          (normalizeChannelPlacement(config.settings && config.settings.channelPlacement) !== 'bottom-tabs' ? channelNavigationMarkup() : '') +
           '<div class="' + classes(['chat-body', getSurfaceClasses(bodyStyle), 'border-' + (bodyStyle.borderType || 'none'), 'shadow-' + (bodyStyle.shadowType || 'none')]) + '" style="position:relative;' + escapeHtml(pageStyle(state.awaitingVisitorName ? 'contactForm' : state.feedbackOpen ? 'reviewPage' : state.activePanel === 'tasks' ? 'ticket' : '')) + '">' +
             (state.awaitingVisitorName ? getHandoffOverlayMarkup() : state.feedbackOpen ? getFeedbackOverlayMarkup() : panelMarkup) +
           '</div>' +
-          (state.awaitingVisitorName || state.feedbackOpen || state.activePanel !== 'chats' ? '<div class="' + classes(['chat-footer', getSurfaceClasses(footerStyle), 'widget-form-footer']) + '">' + translationNoticeMarkup() + '</div>' : (
+          (normalizeChannelPlacement(config.settings && config.settings.channelPlacement) === 'bottom-tabs' ? channelNavigationMarkup() : '') +
+          (state.awaitingVisitorName || state.feedbackOpen || state.activePanel === 'tasks' ? '<div class="' + classes(['chat-footer', getSurfaceClasses(footerStyle), 'widget-form-footer']) + '">' + translationNoticeMarkup() + '</div>' : (
             '<div class="' + classes([
               'chat-footer',
               'footer-corners-' + footerCornerStyle,
@@ -2987,14 +3056,10 @@ export async function GET(
               'footer-shadow-' + (footerStyle.shadowType || 'none'),
               'input-' + (footerStyle.inputStyle || 'flat')
             ]) + '">' +
-              (headerStyle.showStatus || shouldShowSupportShortcut() ? '<div class="widget-conversation-tools">' +
-                (headerStyle.showStatus ? '<span class="widget-conversation-status" role="status"><span aria-hidden="true"></span>' + escapeHtml(getStatusLabel()) + '</span>' : '') +
-                (shouldShowSupportShortcut() ? '<button type="button" class="widget-support-link" data-widget-panel="tasks">' + renderConfiguredWidgetIconSlot('FiLifeBuoy') + escapeHtml(pageCopy('ticket', 'ticketsLabel', 'Contact the team')) + '</button>' : '') +
-              '</div>' : '') +
               '<div class="chat-footer-row">' +
               '<textarea rows="1" aria-label="Your message" ' +
                   (state.feedbackOpen ? 'disabled ' : '') +
-                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : ((state.supportStatus === 'needs-human' || state.supportStatus === 'open') ? 'Write a message for human support...' : 'Write a message...')) + '">' +
+                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : (state.activePanel === 'support' ? 'Write a message for human support...' : 'Write a message...')) + '">' +
                   escapeHtml(truncateTextByCharacters(String(state.inputValue || ''), MAX_WIDGET_MESSAGE_CHARS)) +
                 '</textarea>' +
                 (footerStyle.showSendButton === false ? '' : '<button type="button" class="send-btn" aria-label="Send message" ' + ((state.sending || state.feedbackOpen) ? 'disabled' : '') + '>' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('sendIcon', 'FiSend')) || renderIconSlot(icons.send)) + '</button>') +
@@ -3014,6 +3079,7 @@ export async function GET(
         startCardMarkup() +
         '<button type="button" class="' + classes([
           'widget-icon launcher-custom',
+          bubbleStyle.launcherPreset === 'mascot' ? 'widget-icon--mascot' : '',
           'border-' + (bubbleStyle.borderType || 'none'),
           'shadow-' + (bubbleStyle.shadowType || 'none'),
           shouldAnimateBubble ? 'animation-' + bubbleStyle.animationType : 'animation-none',
@@ -3025,13 +3091,13 @@ export async function GET(
         ]) + '" aria-expanded="' + (state.open ? 'true' : 'false') + '" aria-label="' + (state.open ? 'Close chat' : 'Open chat') + '">' +
           createLauncherArtwork(bubbleStyle.borderType, bubbleStyle.shape) +
           '<span class="widget-icon-inner" aria-hidden="true">' +
-            (iconChoice === 'orb' ? '<span class="' + classes([
+            (bubbleStyle.launcherPreset !== 'mascot' && iconChoice === 'orb' ? '<span class="' + classes([
               'widget-orb-avatar',
               'widget-icon--orb-mode-' + (orbPhase === 'hover' ? 'color-shift' : orbPhase === 'reply' ? 'pulse' : 'spin')
             ]) + '">' +
               ${serializeForJs(ORB_ICON_SVG)} +
             '</span>' : '') +
-            (iconChoice === 'orb' && orbGlyph ? '<span class="widget-orb-overlay widget-orb-overlay--glyph widget-orb-overlay--' + orbPhase + '">' + escapeHtml(orbGlyph) + '</span>' : (iconChoice === 'orb' ? '' : bubbleIcon)) +
+            (bubbleStyle.launcherPreset === 'mascot' ? '<span class="widget-mascot"><img src="' + escapeHtml(safeMascotUrl(bubbleStyle.mascotUrl) || ORIGIN + '/image/vintra-mascot.svg') + '" alt=""></span><span class="widget-launcher-label">' + escapeHtml(bubbleStyle.launcherLabel || 'Chat with us') + '</span>' : iconChoice === 'orb' && orbGlyph ? '<span class="widget-orb-overlay widget-orb-overlay--glyph widget-orb-overlay--' + orbPhase + '">' + escapeHtml(orbGlyph) + '</span>' : (iconChoice === 'orb' ? '' : bubbleIcon)) +
             (bubbleStyle.showStatus ? '<span class="status-dot"></span>' : '') +
           '</span>' +
         '</button>' +
@@ -3186,7 +3252,8 @@ export async function GET(
       return;
     }
 
-    var inHumanSupportMode = state.supportStatus === 'open';
+    var inHumanSupportMode = state.activePanel === 'support' && (state.supportStatus === 'open' || state.supportStatus === 'needs-human');
+    if (state.activePanel === 'support' && !inHumanSupportMode) { state.awaitingVisitorName = true; state.handoffFormOpen = true; render(); return; }
     var userMessageId = 'user-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     updateMessages(state.messages.concat([
       {
@@ -3212,7 +3279,7 @@ export async function GET(
           inHumanSupportMode
             ? {
                 widgetKey: WIDGET_KEY,
-                sessionId: state.sessionId || undefined,
+                sessionId: state.supportSessionId || state.sessionId || undefined,
                 message: text,
                 clientMessageId: userMessageId
               }
@@ -3221,7 +3288,8 @@ export async function GET(
                 sessionId: state.sessionId || undefined,
                 message: text,
                 countryCode: state.countryCode || undefined,
-                history: state.messages.map(function (msg) {
+                channel: 'ai',
+                history: state.aiMessages.slice(0, -1).map(function (msg) {
                   return {
                     id: msg.id,
                     role: msg.role,
@@ -3259,8 +3327,10 @@ export async function GET(
         throw new Error(json && json.error ? json.error : 'Failed to process chat');
       }
 
-      state.sessionId = json.sessionId || state.sessionId;
-      writeStoredSessionId(state.sessionId);
+      if (inHumanSupportMode) {
+        state.supportSessionId = json.sessionId || state.supportSessionId || state.sessionId;
+        window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
+      } else { state.sessionId = json.sessionId || state.sessionId; writeStoredSessionId(state.sessionId); }
       state.countryCode = String(json.countryCode || state.countryCode || '').toUpperCase();
 
       if (inHumanSupportMode) {
@@ -3331,10 +3401,12 @@ export async function GET(
 
         if (json.supportRequested || json.humanRequestQueued) {
           setSupportStatus('needs-human');
+          state.supportSessionId = state.sessionId;
+          window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
+          state.sending = false;
+          switchChannel('support');
           startSupportPolling();
           if (json.humanAvailable) void loadTasks();
-        } else if (state.supportStatus === 'ai-active') {
-          stopSupportPolling();
         }
       }
     } catch (error) {

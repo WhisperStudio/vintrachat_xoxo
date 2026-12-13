@@ -42,6 +42,7 @@ export default function AdminFeedbackPanel({ selectedWidgetKey = '' }: { selecte
     let mounted = true
 
     async function load() {
+      if (document.hidden) return
       if (!dbUser?.businessId) return
 
       const entries = await getBusinessFeedback(dbUser.businessId)
@@ -56,7 +57,7 @@ export default function AdminFeedbackPanel({ selectedWidgetKey = '' }: { selecte
 
     const interval = window.setInterval(() => {
       void load()
-    }, 5000)
+    }, 60000)
 
     return () => {
       mounted = false

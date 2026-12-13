@@ -29,6 +29,7 @@ import {
   closeSupportChat,
   createSupportTask,
   getSupportChats,
+  subscribeSupportChats,
   getSupportTaskCategories,
   returnSupportChatToAi,
   sendSupportReply,
@@ -273,26 +274,20 @@ export default function AdminChatsPanel({
   }, [dbUser?.businessId])
 
   useEffect(() => {
-    let mounted = true
-
-    async function loadChats() {
-      if (!dbUser?.businessId) return
-
-      const data = await getSupportChats(dbUser.businessId)
-
-      if (!mounted) return
-
-      setChats(data)
-      setLoading(false)
+    if (!dbUser?.businessId) return
+    let unsubscribe: (() => void) | undefined
+    const connect = () => {
+      unsubscribe?.()
+      unsubscribe = undefined
+      if (document.hidden) return
+      unsubscribe = subscribeSupportChats(dbUser.businessId!, data => {
+        setChats(data)
+        setLoading(false)
+      }, error => { console.error('Support subscription failed:', error); setLoading(false) })
     }
-
-    void loadChats()
-    const interval = window.setInterval(loadChats, 3000)
-
-    return () => {
-      mounted = false
-      window.clearInterval(interval)
-    }
+    connect()
+    document.addEventListener('visibilitychange', connect)
+    return () => { unsubscribe?.(); document.removeEventListener('visibilitychange', connect) }
   }, [dbUser?.businessId])
 
   useEffect(() => {

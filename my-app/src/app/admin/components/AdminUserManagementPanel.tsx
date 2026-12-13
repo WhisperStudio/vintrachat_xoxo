@@ -528,6 +528,7 @@ export default function AdminUserManagementPanel() {
     let mounted = true
 
     async function loadData() {
+      if (document.hidden) return
       if (!dbUser?.businessId) return
 
       await refreshBusiness()
@@ -545,7 +546,7 @@ export default function AdminUserManagementPanel() {
     }
 
     void loadData()
-    const interval = window.setInterval(loadData, 5000)
+    const interval = window.setInterval(loadData, 60000)
 
     return () => {
       mounted = false

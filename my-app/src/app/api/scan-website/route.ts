@@ -1,3 +1,4 @@
+import { summarizeWebsiteScan } from '@/lib/website-scan-summary.server'
 import { NextRequest, NextResponse } from 'next/server'
 import { adminAuth } from '@/lib/firebase-admin'
 import { consumeServerRateLimit } from '@/lib/server-rate-limit'
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
 
     const rateLimit = await consumeServerRateLimit({
       scope: 'scan-website',
-      key: `${decoded.uid}:${normalizedUrl}`,
+      key: decoded.uid,
       limit: 10,
       windowMs: 60 * 60 * 1000,
     })
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const result = await scanWebsiteForAssistantContext(normalizedUrl, {
+    const scanned = await scanWebsiteForAssistantContext(normalizedUrl, {
       maxPages: clampNumber(config.maxPages, 1, 30, DEFAULTS.maxPages),
       maxCharactersPerPage: clampNumber(
         config.maxCharactersPerPage,
@@ -106,11 +107,10 @@ export async function POST(request: NextRequest) {
         DEFAULTS.maxCharactersPerPage
       ),
       timeoutMs: clampNumber(config.timeoutMs, 2000, 20000, DEFAULTS.timeoutMs),
-      includeRawText:
-        typeof config.includeRawText === 'boolean'
-          ? config.includeRawText
-          : DEFAULTS.includeRawText,
+      includeRawText: true,
     })
+    const summarized = await summarizeWebsiteScan(scanned)
+    const result = { ...summarized, rawText: config.includeRawText === true ? scanned.rawText : '' }
 
     return NextResponse.json({
       success: true,

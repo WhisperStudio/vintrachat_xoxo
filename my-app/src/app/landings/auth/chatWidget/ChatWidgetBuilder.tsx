@@ -263,6 +263,9 @@ type InputsState = {
   position: Position
   widgetIcons: ChatWidgetInterfaceIcons
   bubbleStyle: {
+    launcherPreset?: 'icon' | 'mascot';
+    mascotUrl?: string;
+    launcherLabel?: string;
     showStatus: boolean
     iconChoice: BubbleIconChoice
     borderType: 'none' | 'solid' | 'rounded' | 'shadow' | 'dashed' | 'double' | 'wavy'
@@ -1038,6 +1041,8 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
                 /></fieldset>
 
                 <StyleSelector
+                  aiEnabled={assistantConfigDraft.enabled}
+                  supportEnabled={assistantConfigDraft.humanSupportEnabled}
                   tutorialOnlyBubble={guestTour}
                   bubbleStyle={inputs.bubbleStyle}
                   plan={databasePlan}

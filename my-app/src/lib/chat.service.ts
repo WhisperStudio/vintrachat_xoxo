@@ -8,6 +8,9 @@ import {
   increment,
   limit,
   orderBy,
+  onSnapshot,
+  type QuerySnapshot,
+  type DocumentData,
   query,
   serverTimestamp,
   setDoc,
@@ -238,6 +241,14 @@ export async function getSupportChats(businessId: string): Promise<SupportChatSe
   const chatsQuery = query(chatsRef, orderBy('updatedAt', 'desc'))
   const snap = await getDocs(chatsQuery)
 
+  return mapSupportChats(snap, businessId)
+}
+
+export function subscribeSupportChats(businessId: string, onChange: (chats: SupportChatSession[]) => void, onError: (error: Error) => void) {
+  return onSnapshot(query(collection(db, `businesses/${businessId}/supportChats`), orderBy('updatedAt', 'desc')), snapshot => onChange(mapSupportChats(snapshot, businessId)), onError)
+}
+
+function mapSupportChats(snap: QuerySnapshot<DocumentData>, businessId: string): SupportChatSession[] {
   return snap.docs.map((chatDoc) => {
     const data = chatDoc.data()
 

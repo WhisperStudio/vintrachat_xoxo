@@ -1,4 +1,6 @@
 'use client'
+import VintraHost from '@/svgs/VintraHost'
+import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import WidgetLanguagePicker from '@/components/chat/WidgetLanguagePicker'
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
 
@@ -9,7 +11,7 @@ import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig } from '@/
 import { createPortal } from 'react-dom'
 import { installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '@/lib/widget-mobile.mjs'
 import { OrbIcon } from '@/components/chat/OrbIcon'
-import { FiArrowLeft, FiChevronRight, FiCpu, FiLifeBuoy, FiMessageCircle, FiMessageSquare, FiPhone, FiSend } from 'react-icons/fi'
+import { FiArrowLeft, FiRotateCcw, FiChevronRight, FiCpu, FiLifeBuoy, FiMessageCircle, FiMessageSquare, FiPhone, FiSend } from 'react-icons/fi'
 import { getWidgetThemeClass, getWidgetThemeStyle, joinWidgetClasses } from '@/components/chat/widgetDesign'
 import { getConversationCardAction, normalizeConversationCards } from '@/lib/conversation-cards'
 import { getWidgetMotionClasses } from '@/lib/widget-motion'
@@ -37,6 +39,9 @@ interface WidgetPreviewProps {
   billingCycle?: 'monthly' | 'yearly'
   plan?: 'free' | 'pro' | 'business'
   bubbleStyle: {
+    launcherPreset?: 'icon' | 'mascot';
+    mascotUrl?: string;
+    launcherLabel?: string;
     showStatus: boolean
     iconChoice: BubbleIconChoice
     borderType: 'none' | 'solid' | 'rounded' | 'shadow' | 'dashed' | 'double' | 'wavy'
@@ -119,6 +124,11 @@ interface WidgetPreviewProps {
   visitorContactSaved?: boolean
   visitorContact?: { name: string; email: string; phone: string }
   onVisitorContactChange?: (contact: { name: string; email: string; phone: string }) => void
+  aiEnabled?: boolean
+  activeChannel?: 'chats' | 'support' | 'tasks'
+  onChannelChange?: (channel: 'chats' | 'support' | 'tasks') => void
+  onResetChat?: () => void
+  onRequestSupport?: () => void
   supportEnabled?: boolean
   onOpenReview?: () => void
   onOpenSupport?: () => void
@@ -233,6 +243,7 @@ export default function WidgetPreview({
   variant = 'default',
   previewMode = 'desktop',
   previewScenario = 'welcome',
+  aiEnabled = true, activeChannel, onChannelChange, onResetChat, onRequestSupport,
   designPage, ticketOpenRequest = 0, humanSupportRequested = false, humanSupportStatus = 'none', visitorContactSaved = false, visitorContact, onVisitorContactChange, supportEnabled = true, onOpenReview, onOpenSupport, onCreateTicket, tickets = [],
   enablePreviewChat = false,
   showConditionalFeaturePreview = false,
@@ -302,6 +313,7 @@ export default function WidgetPreview({
     ] : []),
   ])
   useEffect(() => () => { if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current) }, [])
+  const [internalSupportMessages, setInternalSupportMessages] = useState<Message[]>([])
   const [internalInputValue, setInternalInputValue] = useState('')
   const [internalFeedbackOpen, setInternalFeedbackOpen] = useState(false)
   const [internalFeedbackRating, setInternalFeedbackRating] = useState(0)
@@ -312,7 +324,9 @@ export default function WidgetPreview({
   const [faqSuggestionsDismissed, setFaqSuggestionsDismissed] = useState(false)
   const [isComposerFocused, setIsComposerFocused] = useState(false)
   const [activeConversationCardId, setActiveConversationCardId] = useState<string | null>(null)
-  const [activePortalPanel, setActivePortalPanel] = useState<'chats' | 'tasks'>('chats')
+  const [internalPanel, setInternalPanel] = useState<'chats' | 'support' | 'tasks'>('chats')
+  const activePortalPanel = activeChannel ?? internalPanel
+  const setActivePortalPanel = (channel: 'chats' | 'support' | 'tasks') => { setInternalPanel(channel); onChannelChange?.(channel) }
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const previewFitRef = useRef<HTMLDivElement | null>(null)
@@ -346,14 +360,14 @@ export default function WidgetPreview({
     userIcon: assistantIcons?.userIcon ?? 'FiUser',
   }
 
-  const messages = useMemo(() => messagesOverride ?? internalMessages.map((message) => {
+  const messages = useMemo(() => messagesOverride ?? (activePortalPanel === 'support' ? internalSupportMessages : internalMessages).map((message) => {
     const sampleCopy: Record<string, string> = {
       'preview-welcome': t("Hi! How can we help you?", "Hei! Hva kan vi hjelpe deg med?"),
       'preview-question': t("I’d like to learn more about your services.", "Jeg vil gjerne vite mer om tjenestene deres."),
       'preview-answer': t("We’d be happy to help. Tell us a little about what you need, and we’ll find the right solution together.", "Det hjelper vi deg gjerne med. Fortell litt om hva du trenger, så finner vi riktig løsning sammen."),
     }
     return sampleCopy[message.id] ? { ...message, text: sampleCopy[message.id] } : message
-  }), [messagesOverride, internalMessages, no, t])
+  }), [messagesOverride, internalMessages, internalSupportMessages, activePortalPanel, no, t])
   const inputValue = inputValueOverride ?? internalInputValue
   const isReplying = bubbleActivityState === 'replying' || internalIsReplying
   const showTypingIndicator = isReplying
@@ -387,7 +401,7 @@ export default function WidgetPreview({
     feedbackKeywords.some((keyword) => text.toLowerCase().includes(keyword))
   const internalRequestedTask = (text: string) =>
     taskKeywords.some((keyword) => text.toLowerCase().includes(keyword))
-  const rawFlow = resolveWidgetFlow(settings, { humanSupportEnabled: supportEnabled })
+  const rawFlow = resolveWidgetFlow(settings, { humanSupportEnabled: supportEnabled, studio: { version: 1 } })
   const flow = { ...rawFlow, ticketTitle: t(rawFlow.ticketTitle), ticketDescription: t(rawFlow.ticketDescription), reviewTitle: t(rawFlow.reviewTitle), reviewDescription: t(rawFlow.reviewDescription), contactTitle: t(rawFlow.contactTitle), contactDescription: t(rawFlow.contactDescription) }
   const [ticketDraft, setTicketDraft] = useState(() => ({
     visitorName: visitorContact?.name || '',
@@ -400,6 +414,13 @@ export default function WidgetPreview({
   const [ticketSubmitting, setTicketSubmitting] = useState(false)
   const [previewContact, setPreviewContact] = useState({ name: '', email: '', phone: '' })
   const isTicketDesignPreview = enablePreviewChat && previewScenario === 'tickets'
+  const channels = getWidgetChannels(aiEnabled, flow.supportEnabled, flow.ticketsEnabled) as ('chats' | 'support' | 'tasks')[]
+  useEffect(() => {
+    if (channels.length && !channels.includes(activePortalPanel)) setActivePortalPanel(channels[0])
+  }, [aiEnabled, flow.supportEnabled, flow.ticketsEnabled, activePortalPanel])
+  const placement = normalizeChannelPlacement(settings?.channelPlacement)
+  const channelLabel = (channel: string) => channel === 'chats' ? t('AI chat', 'AI-chat') : channel === 'support' ? t('Human support', 'Menneskelig support') : t('Tickets', 'Tickets')
+  const navigation = channels.length > 1 ? <nav className={'widget-channel-nav widget-channel-nav--' + placement} aria-label={t('Conversations', 'Samtaler')}>{placement === 'menu' ? <details><summary>{channelLabel(activePortalPanel)}</summary><div>{channels.map(channel => <button type="button" key={channel} disabled={disableSend} aria-pressed={activePortalPanel === channel} onClick={event => { setActivePortalPanel(channel); event.currentTarget.closest('details')?.removeAttribute('open') }}>{channelLabel(channel)}</button>)}</div></details> : channels.map(channel => <button type="button" key={channel} aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>{channelLabel(channel)}</button>)}</nav> : null
   const showSupportPage = flow.ticketsEnabled || designPage === 'tickets'
   const showSupportShortcut = showWidgetSupportShortcut(flow, {
     taskCount: tickets.length,
@@ -643,7 +664,7 @@ export default function WidgetPreview({
   }, [activePortalPanel])
 
   useEffect(() => {
-    if (!isChatOpen || activePortalPanel !== 'chats' || formPageOpen) return
+    if (!isChatOpen || activePortalPanel === 'tasks' || formPageOpen) return
     const node = chatBodyRef.current
     if (!node) return
     const last = messages[messages.length - 1]
@@ -741,6 +762,11 @@ export default function WidgetPreview({
     }
 
     if (!enablePreviewChat) return
+    if (activePortalPanel === 'support') {
+      setInternalSupportMessages(previous => [...previous, { id: crypto.randomUUID(), text: nextText, isBot: false, role: 'user' }])
+      setInputValue('')
+      return
+    }
     setInternalMessages((prev) => [...prev, { id: crypto.randomUUID(), text: nextText, isBot: false, role: 'user' }])
     setInputValue('')
     setInternalErrorMessage(null)
@@ -1026,6 +1052,7 @@ export default function WidgetPreview({
               </div>
 
               <div className="chat-header-actions">
+                {activePortalPanel === 'chats' && <button type="button" className="widget-reset-chat" disabled={disableSend} aria-label={t('New AI conversation', 'Ny AI-samtale')} title={t('New AI conversation', 'Ny AI-samtale')} onClick={() => { if (onResetChat) onResetChat(); else { if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current); setInternalIsReplying(false); setInternalMessages([]); setInputValue(''); setFaqSuggestionsDismissed(false); setStarterCardPageIndex(0); setActiveConversationCardId('') } }}><FiRotateCcw aria-hidden="true" /></button>}
                 {languageConfig.enabled && <WidgetLanguagePicker language={uiLanguage} languages={languageConfig.allowedLanguages} label={t("Choose language")} onChange={chooseLanguage} />}
                 {activePortalPanel === 'chats' && flow.reviewHeaderButton && <button type="button" className="widget-review-open" aria-label={t("Leave a review", "Gi en anmeldelse")} title={t("Leave a review", "Gi en anmeldelse")} onClick={() => onOpenReview ? onOpenReview() : setInternalFeedbackOpen(true)}>&#9734;</button>}
 
@@ -1052,11 +1079,13 @@ export default function WidgetPreview({
               </div>
             </div>
 
+              {placement !== 'bottom-tabs' && navigation}
               <div className={`${bodyClasses} ${highlightedSection === 'body' ? 'preview-section-highlight' : ''} ${flashSection === 'body' ? 'preview-section-flash' : ''}`.trim()} ref={chatBodyRef} style={pageStyle} onScroll={(event) => {
                 const node = event.currentTarget
                 stickToBottomRef.current = node.scrollHeight - node.clientHeight - node.scrollTop < 64
               }}>
               <div hidden={formPageOpen} className="widget-body-content">
+              {activePortalPanel === 'support' && <div className="widget-support-intro"><strong>{channelLabel('support')}</strong><p>{humanSupportStatus === 'open' ? t('Connected to the team', 'Tilkoblet teamet') : humanSupportStatus === 'needs-human' ? t('Waiting for a reply. You can keep using AI chat.', 'Venter p\u00e5 svar. Du kan bruke AI-chatten imens.') : t('Start a conversation with the team.', 'Start en samtale med teamet.')}</p>{(humanSupportStatus === 'none' || humanSupportStatus === 'closed' || humanSupportStatus === 'ai-active') && <button type="button" onClick={() => onRequestSupport ? onRequestSupport() : setPreviewContactOpen(true)}>{t('Contact the team', 'Kontakt teamet')}</button>}</div>}
               {activePortalPanel === 'tasks' && showSupportPage ? (
                 <div className={`widget-panel-page widget-panel-page--tasks widget-page-design ticket-layout-${flow.ticketLayout}`} style={pageStyle}>
                   <div className="widget-page-heading">{pageIcon}<div><h4>{flow.ticketTitle}</h4><p>{flow.ticketDescription}</p></div></div>
@@ -1073,12 +1102,12 @@ export default function WidgetPreview({
                         </span>
                       </div>
                       <p>{t("Replies from the team arrive in this conversation.", "Svar fra teamet kommer i denne samtalen.")}</p>
-                      <button type="button" className="widget-feedback-secondary" onClick={() => setActivePortalPanel('chats')}>
+                      <button type="button" className="widget-feedback-secondary" onClick={() => setActivePortalPanel('support')}>
                         {t("Open conversation", "Åpne samtalen")}
                       </button>
                     </article>
                   )}
-                  {(flow.allowVisitorCreation || designPage === 'tickets') && !isTicketDesignPreview && !ticketSubmitted && tickets.length === 0 && !humanSupportRequested && humanSupportStatus === 'none' && <>
+                  {(flow.allowVisitorCreation || designPage === 'tickets') && !isTicketDesignPreview && !ticketSubmitted && tickets.length === 0 && <>
                     {!hasSavedContact && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.nameLabel || "Name", "Navn")}</span><input autoComplete="name" value={ticketDraft.visitorName} onChange={event => { const next = { ...ticketDraft, visitorName: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
                     {!hasSavedContact && flow.showEmail && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.emailLabel || "Email")}</span><input type="email" autoComplete="email" value={ticketDraft.visitorEmail} onChange={event => { const next = { ...ticketDraft, visitorEmail: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
                     {!hasSavedContact && flow.showPhone && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.phoneLabel || "Phone", "Telefon")}</span><input type="tel" autoComplete="tel" value={ticketDraft.visitorPhone} onChange={event => { const next = { ...ticketDraft, visitorPhone: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
@@ -1359,14 +1388,9 @@ export default function WidgetPreview({
               onSubmit={activeFeedbackOverlay.onSubmit} onClose={activeFeedbackOverlay.onClose}
             />
             </div>
-            <div className={`${footerClasses} ${formPageOpen || activePortalPanel !== 'chats' ? 'widget-form-footer' : ''} ${flashSection === 'footer' ? 'preview-section-flash' : ''}`.trim()}>
-            {!formPageOpen && activePortalPanel === 'chats' && (<>
-              {(headerStyle.showStatus || showSupportShortcut) && <div className="widget-conversation-tools">
-                {headerStyle.showStatus && <span className="widget-conversation-status" role="status"><span aria-hidden="true" />{t(humanSupportStatus === 'open' ? 'Human support live' : humanSupportStatus === 'needs-human' ? 'Waiting for support' : humanSupportStatus === 'ai-active' ? 'AI resumed' : statusText)}</span>}
-                {showSupportShortcut && <button type="button" className="widget-support-link" onClick={() => { setActivePortalPanel('tasks'); onOpenSupport?.(); requestAnimationFrame(() => viewportRef.current?.querySelector<HTMLButtonElement>('.chat-header-back')?.focus()) }}>
-                  <FiLifeBuoy aria-hidden="true" />{t(settings?.ticket?.ticketsLabel || "Contact the team")}
-                </button>}
-              </div>}
+            {placement === 'bottom-tabs' && navigation}
+            <div className={`${footerClasses} ${formPageOpen || activePortalPanel === 'tasks' ? 'widget-form-footer' : ''} ${flashSection === 'footer' ? 'preview-section-flash' : ''}`.trim()}>
+            {!formPageOpen && activePortalPanel !== 'tasks' && (<>
               <div className="chat-footer-row">
                 <textarea
                   id={`${widgetId}-message`}
@@ -1420,7 +1444,7 @@ export default function WidgetPreview({
           {showStartCard && <aside className="widget-start-card"><button type="button" className="widget-start-card-close" aria-label={t("Close", "Lukk")} onClick={() => setStartCardDismissed(true)}>&times;</button><button type="button" className="widget-start-card-message" onClick={() => setIsChatOpen(true)}>{t(startCard!.text)}<strong>{title}</strong></button></aside>}
           <div
             ref={launcherRef}
-            className={`widget-icon launcher-custom ${bubbleClasses} ${bubbleStyle.iconChoice === 'orb' ? 'widget-icon--orb' : ''} ${bubbleStyle.iconChoice === 'orb' && orbPhase === 'reply' ? 'widget-icon--orb-replying' : ''} ${bubbleStyle.iconChoice === 'orb' && orbPhase === 'inactive' ? 'widget-icon--orb-idle' : ''} ${highlightedSection === 'bubble' ? 'preview-section-highlight' : ''} ${flashSection === 'bubble' ? 'preview-section-flash' : ''}`}
+            className={`widget-icon launcher-custom ${bubbleStyle.launcherPreset === 'mascot' ? 'widget-icon--mascot' : ''} ${bubbleClasses} ${bubbleStyle.iconChoice === 'orb' ? 'widget-icon--orb' : ''} ${bubbleStyle.iconChoice === 'orb' && orbPhase === 'reply' ? 'widget-icon--orb-replying' : ''} ${bubbleStyle.iconChoice === 'orb' && orbPhase === 'inactive' ? 'widget-icon--orb-idle' : ''} ${highlightedSection === 'bubble' ? 'preview-section-highlight' : ''} ${flashSection === 'bubble' ? 'preview-section-flash' : ''}`}
             onPointerEnter={() => {
               if (bubbleStyle.iconChoice === 'orb' && orbSettings.hoverEnabled) {
                 setInternalIsOrbHovered(true)
@@ -1441,15 +1465,16 @@ export default function WidgetPreview({
           >
             <span dangerouslySetInnerHTML={{ __html: createLauncherArtwork(bubbleStyle.borderType, bubbleStyle.shape) }} />
             <span className="widget-icon-inner" aria-hidden="true">
-              {bubbleStyle.iconChoice !== 'orb' && effectiveAssistantIcons.launcherIcon ? (
+              {bubbleStyle.launcherPreset === 'mascot' ? <><span className="widget-mascot">{safeMascotUrl(bubbleStyle.mascotUrl) ? <img src={safeMascotUrl(bubbleStyle.mascotUrl)} alt="" /> : <VintraHost expression="happy" />}</span><span className="widget-launcher-label">{bubbleStyle.launcherLabel || t('Chat with us', 'Snakk med oss')}</span></> : null}
+              {bubbleStyle.launcherPreset !== 'mascot' && bubbleStyle.iconChoice !== 'orb' && effectiveAssistantIcons.launcherIcon ? (
                 renderWidgetIcon(effectiveAssistantIcons.launcherIcon, { 'aria-hidden': true })
               ) : null}
-              {!effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'chat' && <FiMessageCircle />}
-              {!effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'phone' && <FiPhone />}
-              {!effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'cpu' && <FiCpu />}
-              {!effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'message' && <FiMessageSquare />}
-              {!effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'support' && <FiLifeBuoy />}
-              {bubbleStyle.iconChoice === 'orb' && (
+              {bubbleStyle.launcherPreset !== 'mascot' && !effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'chat' && <FiMessageCircle />}
+              {bubbleStyle.launcherPreset !== 'mascot' && !effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'phone' && <FiPhone />}
+              {bubbleStyle.launcherPreset !== 'mascot' && !effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'cpu' && <FiCpu />}
+              {bubbleStyle.launcherPreset !== 'mascot' && !effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'message' && <FiMessageSquare />}
+              {bubbleStyle.launcherPreset !== 'mascot' && !effectiveAssistantIcons.launcherIcon && bubbleStyle.iconChoice === 'support' && <FiLifeBuoy />}
+              {bubbleStyle.launcherPreset !== 'mascot' && bubbleStyle.iconChoice === 'orb' && (
                 <>
                   <span className={`widget-orb-avatar widget-icon--orb-mode-${orbPhase === 'hover' ? 'color-shift' : orbPhase === 'reply' ? 'pulse' : 'spin'}`}><OrbIcon /></span>
                   {glyphs.length > 0 && <span className={`widget-orb-overlay widget-orb-overlay--glyph widget-orb-overlay--${orbPhase}`}>{glyphs[glyphIndex % glyphs.length]}</span>}

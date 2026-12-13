@@ -912,6 +912,7 @@ export default function Header() {
     let mounted = true
 
     async function loadInvites() {
+      if (document.hidden) return
       if (!showInvitationCenter || !firebaseUser?.email) {
         setPendingInvites([])
         return
@@ -922,7 +923,7 @@ export default function Header() {
     }
 
     void loadInvites()
-    const interval = window.setInterval(loadInvites, 10000)
+    const interval = window.setInterval(loadInvites, 60000)
 
     return () => {
       mounted = false

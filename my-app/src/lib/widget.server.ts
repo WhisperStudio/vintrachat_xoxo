@@ -235,15 +235,14 @@ export async function getBusinessByWidgetKey(
   widgetKey: string
 ): Promise<WidgetBusinessRecord | null> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(widgetKey)) return null
-  const businessesSnap = await adminDb.collection('businesses').get()
-
-  for (const businessDoc of businessesSnap.docs) {
-    const widgetDoc = await businessDoc.ref.collection('chatWidgets').doc(widgetKey).get()
-
-    if (widgetDoc.exists) {
-      const widgetData = widgetDoc.data() || {}
-      const businessSnap = await businessDoc.ref.get()
+  const widgets = await adminDb.collectionGroup('chatWidgets').where('widgetKey', '==', widgetKey).limit(1).get()
+  const widgetDoc = widgets.docs[0]
+  if (widgetDoc) {
+      const businessRef = widgetDoc.ref.parent.parent!
+      const businessSnap = await businessRef.get()
+      if (!businessSnap.exists) return null
       const businessData = businessSnap.data() || {}
+      const widgetData = widgetDoc.data() || {}
       const isDefaultWidget = Boolean(widgetData.isDefault)
       const enforcedPlan = getEffectiveBusinessPlan(
         {
@@ -264,8 +263,8 @@ export async function getBusinessByWidgetKey(
       )
 
         const limit = getPlanLimits(enforcedPlan).maxWidgets
-        const allWidgets = await businessDoc.ref.collection('chatWidgets').get()
-        const ordered = allWidgets.docs.sort((a, b) => {
+        const allWidgets = limit === null ? null : await businessRef.collection('chatWidgets').get()
+        const ordered = (allWidgets?.docs || []).sort((a, b) => {
           const primary = String(businessData.chatWidgetKey || '')
           if (a.id === primary) return -1
           if (b.id === primary) return 1
@@ -273,7 +272,7 @@ export async function getBusinessByWidgetKey(
         })
         if (limit !== null && !ordered.slice(0, limit).some(w => w.id === widgetKey)) return null
         return {
-          id: businessDoc.id,
+          id: businessSnap.id,
           name: String(businessData.name || ''),
           chatWidgetKey: String(widgetData.widgetKey || widgetDoc.id),
           chatWidgetName: String(widgetData.name || 'Chat Widget'),
@@ -288,15 +287,18 @@ export async function getBusinessByWidgetKey(
         }
     }
 
-    const businessData = businessDoc.data() || {}
-    if (String(businessData.chatWidgetKey || '') === widgetKey) {
+    // Legacy workspaces without a chatWidgets record still use an indexed lookup.
+    const legacy = await adminDb.collection('businesses').where('chatWidgetKey', '==', widgetKey).limit(1).get()
+    const businessSnap = legacy.docs[0]
+    if (businessSnap) {
+      const businessData = businessSnap.data() || {}
       const enforcedPlan = getEffectiveBusinessPlan(
         { billing: businessData.billing, chatWidgetConfig: businessData.chatWidgetConfig },
         businessData.chatWidgetConfig
       )
 
       return {
-        id: businessDoc.id,
+        id: businessSnap.id,
         name: String(businessData.name || ''),
         chatWidgetKey: String(businessData.chatWidgetKey || widgetKey),
         chatWidgetConfig: mergeWidgetConfig(
@@ -309,7 +311,6 @@ export async function getBusinessByWidgetKey(
         chatWidgetEmbedSecret: businessData.chatWidgetEmbedSecret,
       }
     }
-  }
 
   return null
 }

@@ -1,4 +1,6 @@
 'use client'
+import { getWidgetChannels } from '@/lib/widget-channels.mjs'
+import { resolveWidgetFlow } from '@/lib/widget-flow.mjs'
 import ConfirmStudioAction from '@/components/chat/ConfirmStudioAction'
 import { useStudioCopy } from '@/components/chat/studio-copy'
 import './DesignGroups.css'
@@ -42,7 +44,7 @@ import IconPickerBubble from '@/components/IconPickerBubble'
 import { chatWidgetStyleI18n, useVintraLanguage } from '@/lib/i18n'
 import { isPlanFeatureAvailable } from '@/lib/subscription'
 import { renderWidgetIcon } from '@/lib/widget-icons'
-import type { AssistantConversationCard, BubbleIconChoice, ChatWidgetInterfaceIcons, OrbStyleConfig } from '@/types/database'
+import type { AssistantConversationCard, BubbleIconChoice, ChatWidgetInterfaceIcons, OrbStyleConfig, ChatWidgetConfig } from '@/types/database'
 import './StyleSelector.css'
 
 type ColorTheme =
@@ -89,6 +91,9 @@ type GlassRadioOption<T extends string> = {
 interface StyleSelectorProps {
   tutorialOnlyBubble?: boolean
   bubbleStyle: {
+    launcherPreset?: 'icon' | 'mascot';
+    mascotUrl?: string;
+    launcherLabel?: string;
     showStatus: boolean
     iconChoice: BubbleIconChoice
     borderType: LauncherBorder
@@ -149,10 +154,9 @@ interface StyleSelectorProps {
   position: Position
   widgetIcons: ChatWidgetInterfaceIcons
   customBranding: CustomBranding
-  settings: {
-    autoOpen: boolean
-    delayMs: number
-  }
+  aiEnabled?: boolean
+  supportEnabled?: boolean
+  settings: ChatWidgetConfig['settings']
   conversationCardsEnabled: boolean
   conversationCardsLimit: number
   conversationCards: AssistantConversationCard[]
@@ -376,8 +380,9 @@ function readFileAsDataUrl(file: File) {
 
 function LogoUploadEditor({
   branding,
-  onChange,
+  onChange, maxBytes,
 }: {
+  maxBytes?: number
   branding: CustomBranding
   onChange: (branding: CustomBranding) => void
 }) {
@@ -414,6 +419,7 @@ function LogoUploadEditor({
 
   const setLogoFromFile = async (file?: File | null) => {
     if (!file) return
+    if (maxBytes && file.size > maxBytes) { setError(language === 'no' ? 'Bruk en PNG-fil under 300 kB.' : 'Use a PNG smaller than 300 kB.'); return }
 
     if (file.type !== 'image/png') {
       setError('Last opp en PNG-fil.')
@@ -484,6 +490,7 @@ function LogoUploadEditor({
             ref={previewRef}
             className={`logoEditorPreview ${isDraggingFocus ? 'is-dragging' : ''}`}
             onPointerDown={(event) => {
+              if (maxBytes) return
               event.preventDefault()
               setIsDraggingFocus(true)
               applyFocusFromPointer(event)
@@ -507,11 +514,11 @@ function LogoUploadEditor({
               style={{
                 backgroundImage: `url(${branding.logo})`,
                 backgroundRepeat: 'no-repeat',
-                backgroundSize: `${logoStyle.zoom}% ${logoStyle.zoom}%`,
+                backgroundSize: maxBytes ? 'contain' : `${logoStyle.zoom}% ${logoStyle.zoom}%`,
                 backgroundPosition: `${logoStyle.focusX}% ${logoStyle.focusY}%`,
               }}
             />
-            <div className="logoEditorHint">{copy("Drag inside the circle to reposition")}</div>
+            {!maxBytes && <div className="logoEditorHint">{copy("Drag inside the circle to reposition")}</div>}
           </div>
         ) : (
           <div className="logoEditorPlaceholder">
@@ -523,7 +530,7 @@ function LogoUploadEditor({
       </div>
 
       <div className="logoEditorControls">
-        <label className="branding-field">
+        {!maxBytes && <><label className="branding-field">
           <span>Zoom</span>
           <input type="range" min="80" max="180" step="1" value={logoStyle.zoom} onChange={(event) => updateLogoStyle({ zoom: Number(event.target.value) })} disabled={!branding.logo} />
         </label>
@@ -540,12 +547,13 @@ function LogoUploadEditor({
           </label>
         </div>
 
+        </>}
         <div className="logoEditorActions">
           <ConfirmStudioAction no={language === 'no'} type="button" contextKey={branding.logo} className="logoEditorAction" onConfirm={() => updateBranding({ logo: undefined })} disabled={!branding.logo}>{copy("Remove logo")}</ConfirmStudioAction>
-          <ConfirmStudioAction no={language === 'no'} type="button" contextKey={branding.logo} className="logoEditorAction secondary" onConfirm={() => updateLogoStyle(defaultLogoStyle)} disabled={!branding.logo}>{copy("Reset crop")}</ConfirmStudioAction>
+          {!maxBytes && <ConfirmStudioAction no={language === 'no'} type="button" contextKey={branding.logo} className="logoEditorAction secondary" onConfirm={() => updateLogoStyle(defaultLogoStyle)} disabled={!branding.logo}>{copy("Reset crop")}</ConfirmStudioAction>}
         </div>
 
-        <p className="logoEditorMeta">{copy("PNG only. Drop a file, then drag within the circle or adjust the sliders.")}</p>
+        <p className="logoEditorMeta">{maxBytes ? (language === 'no' ? 'PNG med gjennomsiktig bakgrunn, maks 300 kB.' : 'PNG with transparent background, up to 300 kB.') : copy("PNG only. Drop a file, then drag within the circle or adjust the sliders.")}</p>
         {error ? <p className="logoEditorError">{error}</p> : null}
       </div>
     </div>
@@ -568,7 +576,7 @@ export default function StyleSelector({
   position,
   widgetIcons,
   customBranding,
-  settings,
+  settings, aiEnabled = true, supportEnabled = false,
   conversationCards,
   conversationCardsEnabled,
   onColorThemeChange,
@@ -658,6 +666,8 @@ export default function StyleSelector({
     opacity: number
   } | null>(null)
 
+  const channelFlow = resolveWidgetFlow(settings, { humanSupportEnabled: supportEnabled, studio: { version: 1 } })
+  const enabledChannelCount = getWidgetChannels(aiEnabled, channelFlow.supportEnabled, channelFlow.ticketsEnabled).length
   const activeIconChoice = useMemo(() => bubbleStyle.iconChoice, [bubbleStyle.iconChoice])
   const customInterfaceIconsAvailable = isPlanFeatureAvailable(plan, 'customInterfaceIcons')
   const orbLauncherAvailable = isPlanFeatureAvailable(plan, 'orbLauncher')
@@ -757,6 +767,9 @@ export default function StyleSelector({
         </button>
 
         <div className={`option-grid dropdown-content ${openSections.bubble ? 'open' : ''}`}>
+          <div className="option-card"><label className="option-title">{language === 'no' ? 'Chatknapp' : 'Launcher'}<select value={bubbleStyle.launcherPreset || 'icon'} onChange={event => onBubbleStyleChange({ ...bubbleStyle, launcherPreset: event.target.value as 'icon' | 'mascot' })}><option value="icon">{language === 'no' ? 'Standard ikon' : 'Standard icon'}</option><option value="mascot">{language === 'no' ? 'Maskott med tekst' : 'Mascot with text'}</option></select></label>
+          {bubbleStyle.launcherPreset === 'mascot' && <><label>{language === 'no' ? 'Knappetekst' : 'Button label'}<input maxLength={40} value={bubbleStyle.launcherLabel || ''} placeholder={language === 'no' ? 'Snakk med oss' : 'Chat with us'} onChange={event => onBubbleStyleChange({ ...bubbleStyle, launcherLabel: event.target.value })} /></label><p>{language === 'no' ? 'Bruk verten eller last opp din egen maskott.' : 'Use the guide or upload your own mascot.'}</p><LogoUploadEditor maxBytes={300000} branding={{ logo: bubbleStyle.mascotUrl }} onChange={branding => onBubbleStyleChange({ ...bubbleStyle, mascotUrl: branding.logo || '' })} /></>}
+          </div>
 <StudioGroup title={language === 'no' ? "Chatknappens utseende" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
 <div className="option-card option-card--radio">
             <span className="option-title">{text.labels.borderType}</span>
@@ -862,6 +875,7 @@ export default function StyleSelector({
         </button>
 
         <div className={`option-grid dropdown-content ${openSections.header ? 'open' : ''}`}>
+          <div className="option-card"><label className="option-title">{language === 'no' ? 'Bytt mellom AI, support og tickets' : 'Switch between AI, support and tickets'}</label><select disabled={enabledChannelCount < 2} value={settings.channelPlacement || 'top-tabs'} onChange={event => onSettingsChange({ ...settings, channelPlacement: event.target.value })}><option value="top-tabs">{language === 'no' ? 'Faner under headeren' : 'Tabs below header'}</option><option value="bottom-tabs">{language === 'no' ? 'Faner nederst' : 'Bottom tabs'}</option><option value="menu">{language === 'no' ? 'Kompakt meny' : 'Compact menu'}</option></select><small>{enabledChannelCount < 2 ? (language === 'no' ? 'Aktiver minst to kanaler for \u00e5 velge plassering.' : 'Enable at least two channels to choose a placement.') : (language === 'no' ? 'Bare aktiverte kanaler vises.' : 'Only enabled channels are shown.')}</small></div>
 <StudioGroup title={language === 'no' ? "Toppfeltets ramme" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
 {renderMotionControl('openAnimation')}
 <div className="option-card option-card--radio"><span className="option-title">{language === 'no' ? 'Form' : 'Shape'}</span><GlassRadioRow name="header-corner-style" renderPreview={(value) => renderChatSurfacePreview('header', 'corner', value)} value={headerCornerStyle} options={[{ value: 'rounded', label: text.options.rounded }, { value: 'square', label: text.options.square }]} onChange={(nextValue) => onHeaderStyleChange({ ...headerStyle, cornerStyle: nextValue as CornerStyle, borderType: headerStyle.borderType })} /></div>

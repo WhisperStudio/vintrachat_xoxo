@@ -195,6 +195,7 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
     let mounted = true
 
     async function load() {
+      if (document.hidden) return
       if (!dbUser?.businessId) return
 
       try {
@@ -231,7 +232,7 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
 
     const interval = window.setInterval(() => {
       void load()
-    }, 3000)
+    }, 15000)
 
     return () => {
       mounted = false

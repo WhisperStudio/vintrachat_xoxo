@@ -100,3 +100,52 @@
 
 /* Keep balanced heading lines inside the mountain face at intermediate widths. */
 .productLanding .storyMountainIntro .storyIntro h2 { max-width: 16ch; margin-inline: auto; }
+
+.storyMobileHint { display: none; }
+@media (max-width: 900px) {
+  /* Keep the preview in normal flow, above a single, stable reading area. */
+  .storyLayout { gap: 24px; }
+  .productLanding .storyVisual {
+    position: relative;
+    top: auto;
+    z-index: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 0;
+  }
+  .storyVisual .storyBrowser { order: -1; width: 100%; transform: none; }
+  .storyVisual .storyBrowserCanvas { height: clamp(230px, 38svh, 340px); }
+  .storyVisual .storySteps, .storyVisual .storySlideHint,
+  .storyVisual .storyHostCaption { margin: 0; }
+  .storyDesktopHint { display: none; }
+  .storyMobileHint { display: inline; }
+  .storyChapters { display: grid; isolation: isolate; }
+  .storyChapters .storyChapter {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-height: 0;
+    padding: 0 0 24px;
+    margin: 0 auto;
+    align-self: start;
+    justify-content: flex-start;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateX(-18px);
+    pointer-events: none;
+    transition: opacity 220ms ease, transform 280ms ease, visibility 280ms;
+  }
+  .storyChapters .storyChapter[data-active='true'] {
+    visibility: visible;
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .storyChapter[data-active='true'] ~ .storyChapter { transform: translateX(18px); }
+  .productLanding .storyChapter .storyStaticPreview { display: none; }
+  .storyChapter h2 { margin-block: 16px; }
+  .storyChapter > p { line-height: 1.75; }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .storyChapters .storyChapter { transition: none; transform: none; }
+}

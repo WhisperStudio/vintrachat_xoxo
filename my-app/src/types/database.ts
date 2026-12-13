@@ -378,6 +378,9 @@ export interface ChatWidgetConfig {
   
   // Design options (affects shapes, shadows, borders, elements)
   bubbleStyle: {
+    launcherPreset?: 'icon' | 'mascot';
+    mascotUrl?: string;
+    launcherLabel?: string;
     showStatus: boolean;
     iconChoice: BubbleIconChoice;
     borderType: 'none' | 'solid' | 'rounded' | 'shadow' | 'dashed' | 'double' | 'wavy'
@@ -442,6 +445,7 @@ export interface ChatWidgetConfig {
   settings: {
     autoOpen: boolean;
     delayMs: number;
+    channelPlacement?: 'top-tabs' | 'bottom-tabs' | 'menu';
     tasksEnabled?: boolean;
     reviewsEnabled?: boolean;
     contactForm?: {

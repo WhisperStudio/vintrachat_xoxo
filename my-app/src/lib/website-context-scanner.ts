@@ -2689,16 +2689,17 @@ export async function scanWebsiteForAssistantContext(
   const visited = new Set<string>()
   const pages: ExtractedPage[] = []
 
-  const sitemapUrls = await findSitemapUrls(rootUrl, finalOptions.timeoutMs)
+  const deadline = Date.now() + 65_000
+  const sitemapUrls = await findSitemapUrls(rootUrl, Math.min(finalOptions.timeoutMs, 4000))
   queue.push(...buildSeedUrls(rootUrl, sitemapUrls).slice(0, finalOptions.maxPages * 2))
 
-  while (queue.length && pages.length < finalOptions.maxPages) {
+  while (queue.length && pages.length < finalOptions.maxPages && visited.size < finalOptions.maxPages * 3 && Date.now() < deadline) {
     const currentUrl = queue.shift()
     if (!currentUrl || visited.has(currentUrl)) continue
     visited.add(currentUrl)
 
     try {
-      const html = await fetchWithTimeout(currentUrl, finalOptions.timeoutMs)
+      const html = await fetchWithTimeout(currentUrl, Math.min(finalOptions.timeoutMs, Math.max(1, deadline - Date.now())))
       const pageData = extractUsefulPageData(html, currentUrl, rootUrl, finalOptions.maxCharactersPerPage)
 
       if (shouldKeepPage(pageData, rootUrl)) {

@@ -1,3 +1,4 @@
+import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '../src/lib/widget-channels.mjs';
 import { getBuiltinWidgetTranslations } from '../src/lib/widget-builtin-translations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,11 +70,91 @@ function exportedScript() {
   return vm.runInNewContext(template, {
     widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
+    getWidgetChannels, normalizeChannelPlacement, safeMascotUrl,
     widgetStyles: '', ORB_ICON_SVG: '', installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup,
     getBuiltinWidgetTranslations, getWidgetPageStyle, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact, getContextualWidgetSuggestions,
     ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
   });
 }
+
+function installedFunctions(...names) {
+  const source = ts.createSourceFile('widget.js', exportedScript(), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const declarations = [];
+  function visit(node) {
+    if (ts.isFunctionDeclaration(node) && names.includes(node.name?.text)) declarations.push(node.getText(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  assert.equal(declarations.length, names.length);
+  return declarations.join('\n');
+}
+
+test('installed channel switching preserves both conversations and drafts while support replies arrive', () => {
+  const state = { assistantEnabled: true, activePanel: 'chats', sending: false, messages: [{ text: 'AI answer' }], aiMessages: [], supportMessages: [], inputValue: 'AI draft', channelDrafts: {}, error: '' };
+  const context = { state, getWidgetChannels, getFlow: () => ({ supportEnabled: true, ticketsEnabled: true }), mapMessage: value => value, updateMessages: value => { state.messages = value; } };
+  vm.createContext(context);
+  vm.runInContext(installedFunctions('switchChannel', 'updateSupportMessages'), context);
+  context.switchChannel('support');
+  assert.equal(state.messages.length, 0);
+  state.inputValue = 'Support draft';
+  context.updateSupportMessages([{ role: 'support', text: 'Team reply' }]);
+  context.switchChannel('chats');
+  assert.equal(state.messages[0].text, 'AI answer');
+  assert.equal(state.inputValue, 'AI draft');
+  context.updateSupportMessages([{ role: 'support', text: 'Another reply' }]);
+  assert.equal(state.messages[0].text, 'AI answer', 'polling cannot replace the AI transcript');
+  context.switchChannel('tasks');
+  context.switchChannel('support');
+  assert.equal(state.messages[0].text, 'Another reply');
+  assert.equal(state.inputValue, 'Support draft');
+  state.sending = true;
+  context.switchChannel('chats');
+  assert.equal(state.activePanel, 'support', 'keep the destination stable while submitting');
+});
+
+test('navigation shows exactly the enabled channels and supports each placement preset', () => {
+  const state = { assistantEnabled: true, activePanel: 'chats', config: { settings: {} } };
+  const flow = { supportEnabled: false, ticketsEnabled: false };
+  const render = vm.runInNewContext(`(${installedFunctions('channelNavigationMarkup')})`, { state, getFlow: () => flow, getWidgetChannels, normalizeChannelPlacement });
+  assert.equal(render(), '');
+  flow.supportEnabled = true;
+  assert.equal((render().match(/data-widget-panel=/g) || []).length, 2);
+  flow.ticketsEnabled = true;
+  for (const placement of ['top-tabs', 'bottom-tabs', 'menu']) {
+    state.config.settings.channelPlacement = placement;
+    const markup = render();
+    assert.equal((markup.match(/data-widget-panel=/g) || []).length, 3);
+    assert.ok(markup.includes('widget-channel-nav--' + placement));
+    assert.equal(markup.includes('<details>'), placement === 'menu');
+  }
+  state.assistantEnabled = false;
+  assert.doesNotMatch(render(), /data-widget-panel="chats"/);
+});
+
+test('AI reset starts a new AI session without changing the support session, messages or tickets', () => {
+  const listeners = {};
+  const state = { activePanel: 'chats', sessionId: 'old-ai', supportSessionId: 'human-session', messages: [{ text: 'AI history' }], aiMessages: [{ text: 'AI history' }], supportMessages: [{ text: 'Human history' }], supportStatus: 'open', tasks: [{ id: 'ticket' }], channelDrafts: { chats: 'AI draft', support: 'Human draft' } };
+  const context = { widgetActionsBound: false, state, CAPTCHA_TOKEN: '', crypto: { randomUUID: () => 'new-ai' },
+    mount: { addEventListener: (name, listener) => { listeners[name] = listener; }, querySelector: () => null },
+    writeStoredSessionId: () => {}, writeStoredHandoffValue: () => {}, writeStoredDraftValue: () => {}, render: () => {}, focusComposerInput: () => {},
+  };
+  vm.runInNewContext(`(${installedFunctions('bindWidgetActions')})()`, context);
+  const button = { classList: { contains: name => name === 'widget-reset-chat' }, hasAttribute: () => false, closest: () => null };
+  listeners.click({ target: { closest: () => button } });
+  assert.equal(state.sessionId, 'new-ai');
+  assert.equal(state.aiMessages.length, 0);
+  assert.equal(state.supportSessionId, 'human-session');
+  assert.equal(state.supportMessages[0].text, 'Human history');
+  assert.equal(state.supportStatus, 'open');
+  assert.equal(state.tasks[0].id, 'ticket');
+  assert.equal(state.channelDrafts.support, 'Human draft');
+});
+
+test('mascot images accept uploaded PNGs and HTTPS but reject executable URLs', () => {
+  assert.equal(safeMascotUrl('data:image/png;base64,aGVsbG8='), 'data:image/png;base64,aGVsbG8=');
+  assert.equal(safeMascotUrl('https://example.com/mascot.png'), 'https://example.com/mascot.png');
+  for (const value of ['javascript:alert(1)', 'data:text/html,bad', 'data:image/svg+xml,bad', '//example.com/image.png']) assert.equal(safeMascotUrl(value), '');
+});
 
 test('the exported widget is valid JavaScript with its real serialized helpers', () => {
   assert.doesNotThrow(() => new vm.Script(exportedScript()));
@@ -120,7 +201,7 @@ test('exported ticket form respects self-service and escapes editable copy', () 
   assert.match(render(), /&lt;script&gt;bad&lt;\/script&gt;/);
   assert.doesNotMatch(render(), /data-task-field="(?:title|description)"/);
   context.state.supportStatus = 'open';
-  assert.doesNotMatch(render(), /widget-task-submit|data-contact-field/);
+  assert.match(render(), /widget-task-submit/, 'tickets remain usable while support is active');
   assert.match(render(), /Open conversation/);
   context.state.supportStatus = '';
   context.state.ticketSubmitted = true;
@@ -222,7 +303,7 @@ test('ticket submission and support navigation do not trigger feedback actions',
   visit(source);
   const listeners = {}; const calls = [];
   const state = { activePanel: 'tasks', feedbackOpen: false };
-  const context = { widgetActionsBound: false, state,
+  const context = { widgetActionsBound: false, state, switchChannel: channel => { state.activePanel = channel; },
     mount: { addEventListener: (name, fn) => { listeners[name] = fn; }, querySelector: () => null },
     focusComposerInput: () => calls.push('focus'), loadTasks: () => calls.push('load'),
     submitTask: () => calls.push('ticket'), submitFeedback: () => calls.push('feedback'), render: () => calls.push('render'),
@@ -289,19 +370,28 @@ test('missing human-support records preserve AI messages in the React widget', a
   function visit(node) { if (ts.isFunctionDeclaration(node) && node.name?.text === 'syncSupportChat') sync = node.getText(source); ts.forEachChild(node, visit); }
   visit(source);
   let messages = [{ id: 'ai', text: 'Existing answer' }];
+  let supportMessages = [];
   let response = { status: 'none', messages: [] };
   const context = {
     active: true, sendLockRef: { current: false }, supportSnapshotRef: { current: '' },
-    widgetKey: 'widget', sessionId: 'session', fingerprintLight: '', console,
+    pollInFlight: false, nextPollAt: 0, pollingStatus: 'none', isOpen: true, document: { hidden: false },
+    widgetKey: 'widget', sessionId: 'session', supportSessionId: 'support-session', fingerprintLight: '', console,
     ensureEmbedToken: async () => 'token', fetch: async () => ({ ok: true, json: async () => response }),
     setSupportChatStatus: () => {}, setSupportTypingAt: () => {},
-    setMessages: value => { messages = value; }, toWidgetMessage: value => value,
+    setMessages: value => { messages = value; }, setSupportMessages: value => { supportMessages = value; }, toWidgetMessage: value => value,
   };
   const js = ts.transpileModule(`(${sync})`, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   const run = vm.runInNewContext(js, context);
+  context.pollInFlight = true;
+  await run(); assert.equal(context.pollInFlight, true, 'skipping a concurrent poll must retain its lock');
+  context.pollInFlight = false;
   await run(); assert.equal(messages[0].text, 'Existing answer');
   response = { status: 'open', messages: [{ id: 'human', role: 'support', text: 'Team reply' }] };
-  await run(); assert.equal(messages[0].text, 'Team reply');
+  context.nextPollAt = 0;
+  await run(); assert.equal(supportMessages[0].text, 'Team reply'); assert.equal(messages[0].text, 'Existing answer');
+  context.document.hidden = true; context.nextPollAt = 0;
+  response = { status: 'open', messages: [{ id: 'later', text: 'Hidden reply' }] };
+  await run(); assert.equal(supportMessages[0].text, 'Team reply'); assert.equal(messages[0].text, 'Existing answer');
 });
 
 test('help cards never inject examples, and empty draft options stay empty', () => {
