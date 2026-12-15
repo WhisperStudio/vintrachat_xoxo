@@ -1,7 +1,7 @@
 'use client'
 
-import ConfirmStudioAction from './ConfirmStudioAction'
 import type { ChatWidgetConfig } from '@/types/database'
+import { WIDGET_THEME_VARS, type WidgetTheme } from './widgetDesign'
 import { resolveWidgetFlow } from '@/lib/widget-flow.mjs'
 import './WidgetFlowSettings.css'
 import { WIDGET_ICON_OPTIONS } from '@/lib/widget-icons'
@@ -10,8 +10,8 @@ import type { WidgetPageDesign } from '@/types/database'
 type Settings = ChatWidgetConfig['settings']
 export type FlowSection = 'contact' | 'reviews' | 'tickets'
 
-export default function WidgetFlowSettings({ settings, onChange, no = true, section, mode = 'all' }: {
-  settings: Settings; onChange: (value: Settings) => void; no?: boolean; section?: FlowSection; mode?: 'design' | 'rules' | 'all'
+export default function WidgetFlowSettings({ settings, onChange, no = true, section, mode = 'all', colorTheme = 'modern' }: {
+  settings: Settings; onChange: (value: Settings) => void; no?: boolean; section?: FlowSection; mode?: 'design' | 'rules' | 'all' | 'colors'; colorTheme?: WidgetTheme
 }) {
   const flow = resolveWidgetFlow(settings)
   const rules = mode !== 'design'
@@ -24,11 +24,32 @@ export default function WidgetFlowSettings({ settings, onChange, no = true, sect
     const update = (value: Partial<WidgetPageDesign>) => patch(key, { design: { ...d, ...value } })
     return <div className="widgetFlowPageDesign">
       <label className="widgetFlowField"><span>{no ? 'Ikon' : 'Icon'}</span><select value={d.icon || ''} onChange={e => update({ icon: e.target.value })}><option value="">{no ? 'Standard' : 'Default'}</option><option value="none">{no ? 'Ingen' : 'None'}</option>{WIDGET_ICON_OPTIONS.map(icon => <option key={icon.key} value={icon.key}>{icon.label}</option>)}</select></label>
-      {(['background', 'textColor', 'accentColor', 'fieldBackground', 'borderColor'] as const).map((key, i) => <label className="widgetFlowField" key={key}><span>{(no ? ['Bakgrunn', 'Tekstfarge', 'Knapper og ikoner', 'Feltbakgrunn', 'Kantfarge'] : ['Background', 'Text color', 'Buttons and icons', 'Field background', 'Border color'])[i]}</span><input type="color" value={d[key] || (key === 'background' || key === 'fieldBackground' ? '#ffffff' : key === 'borderColor' ? '#dce6ed' : '#285f86')} onChange={e => update({ [key]: e.target.value })} /></label>)}
-      <label className="widgetFlowField"><span>{no ? 'Kant på felt og kort' : 'Field and card border'}</span><select value={d.borderStyle || 'solid'} onChange={e => update({ borderStyle: e.target.value as WidgetPageDesign['borderStyle'] })}>{['none','solid','dashed','double'].map((v,i) => <option key={v} value={v}>{(no ? ['Ingen','Heltrukket','Stiplet','Dobbel'] : ['None','Solid','Dashed','Double'])[i]}</option>)}</select></label>
-      {(['radius', 'spacing', 'fontSize', 'buttonRadius'] as const).map((key, i) => <label className="widgetFlowField" key={key}><span>{(no ? ['Hjørner', 'Avstand', 'Tekststørrelse', 'Knappehjørner'] : ['Corner radius', 'Spacing', 'Font size', 'Button radius'])[i]}: {d[key] ?? [12,12,14,20][i]} px</span><input type="range" min={key === 'fontSize' ? 11 : key === 'spacing' ? 4 : 0} max={key === 'fontSize' ? 22 : 32} value={d[key] ?? [12,12,14,20][i]} onChange={e => update({ [key]: Number(e.target.value) })} /></label>)}
-      <ConfirmStudioAction no={no} type="button" onConfirm={() => patch(key, { design: {} })}>{no ? 'Bruk chattemaets design' : 'Use chat theme design'}</ConfirmStudioAction>
+      <div className="widgetFlowField"><span>{no ? 'Hjørner på felt, kort og knapper' : 'Corners on fields, cards and buttons'}</span>
+        <div className="widgetShapeChoices" role="radiogroup" aria-label={no ? 'Hjørner' : 'Corners'}>
+          {([{ radius: 0, no: 'Firkantet', en: 'Square' }, { radius: 6, no: 'Lett avrundet', en: 'Slightly rounded' }, { radius: 12, no: 'Avrundet', en: 'Rounded' }]).map(option => <button type="button" role="radio" key={option.radius} aria-checked={((d.radius ?? 12) < 3 ? 0 : (d.radius ?? 12) < 10 ? 6 : 12) === option.radius} onClick={() => update({ radius: option.radius, buttonRadius: option.radius, spacing: 12, fontSize: 14, borderStyle: 'solid' })}><i aria-hidden="true" style={{ borderRadius: option.radius }} />{no ? option.no : option.en}</button>)}
+        </div>
+        <small>{no ? 'Avstand, tekststørrelse og kanter er satt opp for deg. Fargene endrer du under Farger.' : 'Spacing, text size and borders are ready to use. Change colors under Colors.'}</small>
+      </div>
     </div>
+  }
+  if (mode === 'colors') {
+    const theme = WIDGET_THEME_VARS[colorTheme]
+    const colors = [
+      { key: 'background', variable: '--chat-bg', no: 'Bakgrunn', en: 'Background' },
+      { key: 'textColor', variable: '--chat-text', no: 'Tekst', en: 'Text' },
+      { key: 'accentColor', variable: '--chat-primary', no: 'Knapper og ikoner', en: 'Buttons and icons' },
+      { key: 'fieldBackground', variable: '--chat-bg', no: 'Feltbakgrunn', en: 'Field background' },
+      { key: 'borderColor', variable: '--chat-border', no: 'Kanter', en: 'Borders' },
+    ] as const
+    return <div className="widgetFlowSettings">{([
+      { key: 'contactForm', no: 'Kontaktinfo', en: 'Contact information' },
+      { key: 'reviewPage', no: 'Anmeldelser', en: 'Reviews' },
+      { key: 'ticket', no: 'Kontakt og oppfølging', en: 'Contact and follow-up' },
+    ] as const).map(page => <fieldset key={page.key}><legend>{no ? page.no : page.en}</legend><p>{no ? 'Følger fargetemaet automatisk. Tilpass bare hvis du ønsker et eget uttrykk.' : 'Uses your color theme automatically. Customize only if you want a different look.'}</p>{colors.map(color => <label className="widgetFlowColorField" key={color.key}><span>{no ? color.no : color.en}</span><input aria-label={(no ? page.no : page.en) + ': ' + (no ? color.no : color.en)} type="color" value={settings[page.key]?.design?.[color.key] || theme[color.variable]} onChange={event => patch(page.key, { design: { ...settings[page.key]?.design, [color.key]: event.target.value } })} /></label>)}<button type="button" className="widgetFlowColorReset" onClick={() => {
+      const design = { ...settings[page.key]?.design }
+      colors.forEach(color => { delete design[color.key] })
+      patch(page.key, { design })
+    }}>{no ? 'Bruk fargetemaet' : 'Use theme colors'}</button></fieldset>)}</div>
   }
   return <div className="widgetFlowSettings">
     {(!section || section === 'contact') && <fieldset><legend>{no ? 'Kontaktinfo' : 'Contact information'}</legend>

@@ -92,7 +92,7 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
     }
   }, [])
 
-  // Keep the site chat available without its welcome card covering small screens.
+  // The landing page introduces the chat itself; keep its floating greeting hidden.
   useEffect(() => {
     let responsiveStyle: HTMLStyleElement | null = null
     const install = () => {
@@ -100,7 +100,7 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
       if (!shadow || responsiveStyle) return
       responsiveStyle = document.createElement('style')
       responsiveStyle.dataset.vintraLandingResponsive = 'true'
-      responsiveStyle.textContent = '@media (max-width: 600px), (max-height: 560px) { .widget-start-card { display: none !important; } }'
+      responsiveStyle.textContent = '.widget-start-card { display: none !important; }'
       shadow.appendChild(responsiveStyle)
       observer.disconnect()
     }

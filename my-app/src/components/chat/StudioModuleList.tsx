@@ -15,8 +15,8 @@ export default function StudioModuleList({ category, assistant, settings, no, on
 }) {
   const [adding, setAdding] = useState(() => typeof window !== 'undefined' && category === 'features' && new URL(window.location.href).searchParams.get('moduleCatalog') === '1')
   const active = getActiveStudioModules(assistant, settings)
-  const modules = STUDIO_MODULES.filter(item => item.category === category && active.includes(item.id))
-  const available = STUDIO_MODULES.filter(item => item.category === category && !active.includes(item.id))
+  const modules = STUDIO_MODULES.filter(item => (item.category === category || (category === 'knowledge' && item.id === 'personality')) && active.includes(item.id))
+  const available = STUDIO_MODULES.filter(item => (item.category === category || (category === 'knowledge' && item.id === 'personality')) && !active.includes(item.id))
     .sort((a, b) => Number(b.id === tutorialModule) - Number(a.id === tutorialModule))
   return <div className="studioModuleWorkspace">
     <div className="studioModuleListIntro"><div><span className="studioEyebrow">{no ? 'DINE MODULER' : 'YOUR MODULES'}</span><h2>{category === 'knowledge' ? (no ? 'Bedriften og kunnskapen' : 'Business and knowledge') : category === 'personality' ? (no ? 'Svarstil og regler' : 'Response style and rules') : (no ? 'Funksjoner i chatten' : 'Chat features')}</h2><p>{no ? 'Åpne en del for å fylle ut og lagre. Legg til det dere trenger med pluss.' : 'Open a module to configure and save it. Add what you need with the plus button.'}</p></div>{available.length > 0 && <button type="button" className="studioModuleAdd" aria-expanded={adding} aria-controls={'studio-module-catalog-' + category} onClick={() => setAdding(value => !value)}>{adding ? <FiX aria-hidden="true" /> : <FiPlus aria-hidden="true" />}<span>{no ? 'Legg til' : 'Add module'}</span></button>}</div>

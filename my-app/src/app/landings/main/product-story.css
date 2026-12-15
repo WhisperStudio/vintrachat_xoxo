@@ -154,7 +154,7 @@ html.vintra-story-scroll { scroll-behavior: smooth; scroll-padding-top: 110px; }
 .storyFooterGrid a:hover { color: var(--brand-blue); }
 .storyFooterGrid .storyFooterEmail { font-size: clamp(14px,2vw,23px); color: var(--brand-text); letter-spacing: -.025em; }
 .storyFooterBottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 10px; color: var(--brand-secondary); }
-@keyframes storyFloat { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-12px) rotate(1deg); } }
+@keyframes storyFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 @keyframes storyChatEnter { from { opacity: 0; transform: translateY(25px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes storyMessageEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes storyAdminEnter { from { opacity: 0; transform: translateY(18px) scale(1.025); } to { opacity: 1; transform: none; } }
@@ -515,7 +515,7 @@ html.vintra-story-scroll { scroll-behavior: smooth; scroll-padding-top: 110px; }
   .storyVisual .storyHostCaption { grid-template-columns: 46px 1fr; gap: 8px; padding: 8px 10px; margin-bottom: 10px; }
   .storyVisual .storyHostWords p { font-size: 12px; }
 }
-.storyChapter[data-active='true'] .storyNext { outline: 2px solid var(--brand-teal); outline-offset: 7px; border-radius: 3px; }
+.storyNext:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 5px; border-radius: 8px; }
 .productLanding { width: 100%; max-width: 1920px; margin-inline: auto; }
 .storyHero > *, .storyLayout > * { min-width: 0; }
 .storyVisual .storyBrowserCanvas { height: clamp(220px, calc(100svh - 420px), 490px); }
@@ -527,3 +527,23 @@ html.vintra-story-scroll { scroll-behavior: smooth; scroll-padding-top: 110px; }
   .storyChapter { min-height: 0; scroll-margin-top: 100px; padding-block: 40px; }
   .storyStaticPreview { display: block; height: 320px; margin-top: 24px; overflow: hidden; border: 1px solid var(--brand-border); border-radius: 16px; }
 }
+
+/* A softer humanist type scale, using native fonts without a blocking download. */
+.productLanding { font-family: 'Segoe UI Variable', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif; font-feature-settings: 'kern'; }
+.productLanding button, .productLanding input, .productLanding textarea { font-family: inherit; }
+.productLanding .storyHero h1 { font-weight: 600; letter-spacing: -.04em; line-height: 1.14; }
+.productLanding .storyIntro h2, .productLanding .storyBridge h2, .productLanding .storyChapter h2 { font-weight: 600; letter-spacing: -.03em; line-height: 1.2; }
+.productLanding .primaryBtn, .productLanding .secondaryBtn { font-weight: 600; letter-spacing: -.01em; border-radius: 16px; }
+.landingArrow { display: inline-block; flex: 0 0 auto; width: 19px; height: 19px; vertical-align: middle; }
+.landingArrow[data-direction='down'] { rotate: 90deg; }
+.landingArrow[data-direction='up'] { rotate: -90deg; }
+.landingArrow[data-direction='diagonal'] { rotate: -45deg; }
+.storyNext, .storyBackTop, .exampleSiteHero > a { display: inline-flex; align-items: center; gap: 10px; }
+.storyMountainTrees { position: absolute; bottom: 18px; width: clamp(105px, 14vw, 220px); height: auto; overflow: visible; }
+.storyMountainTrees--left { left: 7%; }
+.storyMountainTrees--right { right: 7%; }
+@media (max-width: 600px) { .storyMountainTrees--left { left: 3%; } .storyMountainTrees--right { right: 3%; } .storyMountainTrees { bottom: 16px; width: 100px; } }
+
+.landingArrowBack { transform: rotate(180deg); }
+
+.storyFooterContactLabel { display: block; margin-bottom: 4px; color: var(--brand-secondary); font-size: 11px; font-weight: 400; }

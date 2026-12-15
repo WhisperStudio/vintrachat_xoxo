@@ -519,3 +519,7 @@
 .vintra-widget .widget-mascot { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; }
 .vintra-widget .widget-mascot :is(img, svg) { display: block; width: 100%; height: 100%; object-fit: contain; }
 .vintra-widget .widget-launcher-label { font: 600 14px/1.3 Arial, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.vintra-widget .widget-channel-nav button:hover { background: color-mix(in srgb, var(--chat-primary) 12%, var(--chat-bg)); }
+.vintra-widget .widget-channel-nav button[aria-pressed='true']:hover { background: var(--chat-primary); }
+.vintra-widget .widget-channel-nav button svg { width: 20px; height: 20px; vertical-align: middle; }

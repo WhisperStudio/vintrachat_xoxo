@@ -3,7 +3,7 @@ export function getWidgetChannels(aiEnabled, supportEnabled, ticketsEnabled) {
 }
 
 export function normalizeChannelPlacement(value) {
-  return ['top-tabs', 'bottom-tabs', 'menu'].includes(value) ? value : 'top-tabs';
+  return 'top-tabs';
 }
 
 export function safeMascotUrl(value) {

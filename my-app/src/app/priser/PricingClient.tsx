@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { FiArrowRight, FiCheck, FiCreditCard, FiShield, FiZap } from 'react-icons/fi'
 import { useVintraLanguage } from '@/lib/i18n'
 import { billingEnglish } from './translations'
+import { siteConfig } from '@/lib/site-config'
 import { useAuth } from '@/context/AuthContext'
 import { PLANS } from '@/lib/billing/catalog.mjs'
 import type { Business } from '@/types/database'
@@ -152,7 +153,7 @@ export default function PricingClient({ configured, testMode, embedded = false }
         <details><summary>{t("Hva skjer med widgetene ved nedgradering?")}</summary><p>{t("Dataene beholdes. Bare antallet widgeter som inngår i den nye planen er aktive. Betalte designeffekter slås av på Gratis, og teammedlemmer utover grensen mister tilgangen til abonnementet oppgraderes igjen.")}</p></details>
         <details><summary>{t("Hvordan fungerer årsbetaling?")}</summary><p>{t("Du betaler for ti måneder og får tolv. Pro koster 2 990 kr per år, og Enterprise koster 9 990 kr per år. Hele beløpet betales ved starten av perioden.")}</p></details>
       </div></section>
-      <footer className="billing-footer"><Link href="/terms">{t("Vilkår")}</Link><Link href="/policy">{t("Personvern")}</Link><a href="mailto:support@vintrastudio.com">{t("Kontakt oss")}</a></footer>
+      <footer className="billing-footer"><Link href="/terms">{t("Vilkår")}</Link><Link href="/policy">{t("Personvern")}</Link><a href={`mailto:${siteConfig.contact.email}`}>{t("Kontakt oss")}</a></footer>
     </div>
   </main>
 }

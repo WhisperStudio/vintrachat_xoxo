@@ -767,7 +767,7 @@ export default function StyleSelector({
         </button>
 
         <div className={`option-grid dropdown-content ${openSections.bubble ? 'open' : ''}`}>
-          <div className="option-card"><label className="option-title">{language === 'no' ? 'Chatknapp' : 'Launcher'}<select value={bubbleStyle.launcherPreset || 'icon'} onChange={event => onBubbleStyleChange({ ...bubbleStyle, launcherPreset: event.target.value as 'icon' | 'mascot' })}><option value="icon">{language === 'no' ? 'Standard ikon' : 'Standard icon'}</option><option value="mascot">{language === 'no' ? 'Maskott med tekst' : 'Mascot with text'}</option></select></label>
+          <div className="option-card"><label className="option-title">{language === 'no' ? 'Chatknapp' : 'Launcher'}<GlassRadioRow name="launcher-preset" value={bubbleStyle.launcherPreset || 'icon'} options={[{ value: 'icon', label: language === 'no' ? 'Ikon' : 'Icon' }, { value: 'mascot', label: language === 'no' ? 'Maskott med tekst' : 'Mascot with text' }]} onChange={value => onBubbleStyleChange({ ...bubbleStyle, launcherPreset: value as 'icon' | 'mascot' })} /></label>
           {bubbleStyle.launcherPreset === 'mascot' && <><label>{language === 'no' ? 'Knappetekst' : 'Button label'}<input maxLength={40} value={bubbleStyle.launcherLabel || ''} placeholder={language === 'no' ? 'Snakk med oss' : 'Chat with us'} onChange={event => onBubbleStyleChange({ ...bubbleStyle, launcherLabel: event.target.value })} /></label><p>{language === 'no' ? 'Bruk verten eller last opp din egen maskott.' : 'Use the guide or upload your own mascot.'}</p><LogoUploadEditor maxBytes={300000} branding={{ logo: bubbleStyle.mascotUrl }} onChange={branding => onBubbleStyleChange({ ...bubbleStyle, mascotUrl: branding.logo || '' })} /></>}
           </div>
 <StudioGroup title={language === 'no' ? "Chatknappens utseende" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
@@ -801,7 +801,7 @@ export default function StyleSelector({
                 <span className="iconChoiceIndicator" style={{ transform: `translate3d(${iconIndicator.left}px, ${iconIndicator.top}px, 0)`, width: `${iconIndicator.width}px`, height: `${iconIndicator.height}px`, opacity: iconIndicator.opacity }} />
               ) : null}
               {iconChoices.map((choice) => {
-                const locked = choice.value === 'orb' && !orbLauncherAvailable
+                const locked = choice.value === 'orb'
                 const active = bubbleStyle.iconChoice === choice.value && !locked
                 return (
                   <button
@@ -815,7 +815,7 @@ export default function StyleSelector({
                     aria-checked={active}
                     disabled={locked}
                     aria-disabled={locked}
-                    title={locked ? copy("Available on Pro and Enterprise plans") : undefined}
+                    title={locked ? (language === 'no' ? 'Orb er deaktivert' : 'Orb is disabled') : undefined}
                     onClick={() => {
                       if (locked) return
                       onBubbleStyleChange({ ...bubbleStyle, iconChoice: choice.value })
@@ -824,7 +824,7 @@ export default function StyleSelector({
                   >
                     <span className="iconChoiceIcon">{choice.icon}</span>
                     <span>{choice.label}</span>
-                    {locked ? <span className="iconChoiceLock"><FiLock />Pro</span> : null}
+                    {locked ? <span className="iconChoiceLock"><FiLock /></span> : null}
                   </button>
                 )
               })}
@@ -875,11 +875,11 @@ export default function StyleSelector({
         </button>
 
         <div className={`option-grid dropdown-content ${openSections.header ? 'open' : ''}`}>
-          <div className="option-card"><label className="option-title">{language === 'no' ? 'Bytt mellom AI, support og tickets' : 'Switch between AI, support and tickets'}</label><select disabled={enabledChannelCount < 2} value={settings.channelPlacement || 'top-tabs'} onChange={event => onSettingsChange({ ...settings, channelPlacement: event.target.value })}><option value="top-tabs">{language === 'no' ? 'Faner under headeren' : 'Tabs below header'}</option><option value="bottom-tabs">{language === 'no' ? 'Faner nederst' : 'Bottom tabs'}</option><option value="menu">{language === 'no' ? 'Kompakt meny' : 'Compact menu'}</option></select><small>{enabledChannelCount < 2 ? (language === 'no' ? 'Aktiver minst to kanaler for \u00e5 velge plassering.' : 'Enable at least two channels to choose a placement.') : (language === 'no' ? 'Bare aktiverte kanaler vises.' : 'Only enabled channels are shown.')}</small></div>
+<div className="option-card option-card--radio"><span className="option-title">{language === 'no' ? 'Faner under toppfeltet' : 'Tabs below the header'}</span><GlassRadioRow name="channel-display" value={settings.channelDisplay || 'text'} options={[{ value: 'text', label: language === 'no' ? 'Tekst' : 'Text' }, { value: 'icons', label: language === 'no' ? 'Kun ikoner' : 'Icons only' }]} onChange={value => onSettingsChange({ ...settings, channelPlacement: 'top-tabs', channelDisplay: value })} /><small>{language === 'no' ? 'Aktive kanaler vises som faste faner med chattens farger.' : 'Enabled channels appear as tabs using your chat colors.'}</small></div>
 <StudioGroup title={language === 'no' ? "Toppfeltets ramme" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
 {renderMotionControl('openAnimation')}
 <div className="option-card option-card--radio"><span className="option-title">{language === 'no' ? 'Form' : 'Shape'}</span><GlassRadioRow name="header-corner-style" renderPreview={(value) => renderChatSurfacePreview('header', 'corner', value)} value={headerCornerStyle} options={[{ value: 'rounded', label: text.options.rounded }, { value: 'square', label: text.options.square }]} onChange={(nextValue) => onHeaderStyleChange({ ...headerStyle, cornerStyle: nextValue as CornerStyle, borderType: headerStyle.borderType })} /></div>
-<div className="option-card option-card--radio"><span className="option-title">{text.labels.borderType}</span><GlassRadioRow name="header-border-type" renderPreview={(value) => renderChatSurfacePreview('header', 'border', value)} value={surfaceValue(headerStyle)} options={surfaceBorders} onChange={(value) => onHeaderStyleChange({ ...headerStyle, borderLine: value as SurfaceBorder })} /></div>
+
 <div className="option-card option-card--radio"><span className="option-title">{text.labels.shadowType}</span><GlassRadioRow name="header-shadow-type" renderPreview={(value) => renderChatSurfacePreview('header', 'shadow', value)} value={headerStyle.shadowType} options={[{ value: 'none', label: text.options.none }, { value: 'light', label: text.options.light }, { value: 'medium', label: text.options.medium }, { value: 'heavy', label: text.options.heavy }]} onChange={(nextValue) => onHeaderStyleChange({ ...headerStyle, shadowType: nextValue as ShadowType })} /></div>
  </StudioGroup>
 <StudioGroup title={language === 'no' ? "Innhold i toppfeltet" : "Content and controls"} description={language === 'no' ? "Velg hva som skal vises i dette området." : "Choose what appears in this area."}>
@@ -916,7 +916,7 @@ export default function StyleSelector({
 
         <div className={`option-grid dropdown-content ${openSections.body ? 'open' : ''}`}>
 <StudioGroup title={language === 'no' ? "Meldingsområdet" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
-<div className="option-card option-card--radio"><span className="option-title">{text.labels.borderType}</span><GlassRadioRow name="body-border-type" renderPreview={(value) => renderChatSurfacePreview('body', 'border', value)} value={surfaceValue(bodyStyle)} options={surfaceBorders} onChange={(value) => onBodyStyleChange({ ...bodyStyle, borderLine: value as SurfaceBorder })} /></div>
+
 <div className="option-card option-card--radio"><span className="option-title">{text.labels.shadowType}</span><GlassRadioRow name="body-shadow-type" renderPreview={(value) => renderChatSurfacePreview('body', 'shadow', value)} value={bodyStyle.shadowType} options={[{ value: 'none', label: text.options.none }, { value: 'light', label: text.options.light }, { value: 'medium', label: text.options.medium }, { value: 'heavy', label: text.options.heavy }]} onChange={(nextValue) => onBodyStyleChange({ ...bodyStyle, shadowType: nextValue as ShadowType })} /></div>
  </StudioGroup>
 <StudioGroup title={language === 'no' ? "Chatmeldingene" : "Chat messages"} description={language === 'no' ? "Stil, form, kant og animasjon for meldingene." : "Message style, shape, border and animation."}>
@@ -967,7 +967,7 @@ export default function StyleSelector({
         <div className={`option-grid dropdown-content ${openSections.footer ? 'open' : ''}`}>
 <StudioGroup title={language === 'no' ? "Skrivefeltets ramme" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
 <div className="option-card option-card--radio"><span className="option-title">{language === 'no' ? 'Form' : 'Shape'}</span><GlassRadioRow name="footer-corner-style" renderPreview={(value) => renderChatSurfacePreview('footer', 'corner', value)} value={footerCornerStyle} options={[{ value: 'rounded', label: text.options.rounded }, { value: 'square', label: text.options.square }]} onChange={(nextValue) => onFooterStyleChange({ ...footerStyle, cornerStyle: nextValue as CornerStyle, borderType: footerStyle.borderType })} /></div>
-<div className="option-card option-card--radio"><span className="option-title">{text.labels.borderType}</span><GlassRadioRow name="footer-border-type" renderPreview={(value) => renderChatSurfacePreview('footer', 'border', value)} value={surfaceValue(footerStyle)} options={surfaceBorders} onChange={(value) => onFooterStyleChange({ ...footerStyle, borderLine: value as SurfaceBorder })} /></div>
+
 <div className="option-card option-card--radio"><span className="option-title">{text.labels.shadowType}</span><GlassRadioRow name="footer-shadow-type" renderPreview={(value) => renderChatSurfacePreview('footer', 'shadow', value)} value={footerStyle.shadowType} options={[{ value: 'none', label: text.options.none }, { value: 'light', label: text.options.light }, { value: 'medium', label: text.options.medium }, { value: 'heavy', label: text.options.heavy }]} onChange={(nextValue) => onFooterStyleChange({ ...footerStyle, shadowType: nextValue as ShadowType })} /></div>
  </StudioGroup>
 <StudioGroup title={language === 'no' ? "Innhold og skrivefelt" : "Content and controls"} description={language === 'no' ? "Velg hva som skal vises i dette området." : "Choose what appears in this area."}>

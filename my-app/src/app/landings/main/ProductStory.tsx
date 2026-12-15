@@ -5,6 +5,7 @@ import VintraHost, { type HostExpression } from '@/svgs/VintraHost'
 import StoryMountain from '@/svgs/StoryMountain'
 import StoryWidget from './StoryWidget'
 import StoryAdminPreview from './StoryAdminPreview'
+import LandingArrow from './LandingArrow'
 
 type Language = 'no' | 'en'
 const chapters = {
@@ -28,7 +29,7 @@ function WebsitePreview({ language, onOpen }: { language: Language; onOpen: () =
   const no = language === 'no'
   return <div className="exampleWebsite">
     <div className="exampleSiteNav"><strong>fjord<span>studio</span></strong><span>{no ? 'Design med omtanke.' : 'Thoughtful design.'}</span></div>
-    <div className="exampleSiteHero"><span className="exampleSiteEyebrow">ARKITEKTUR & INTERIØR</span><h3>{no ? 'Rom for det som betyr noe.' : 'Room for what matters.'}</h3><p>{no ? 'Vi skaper gjennomtenkte rom for mennesker og hverdagen deres.' : 'Considered spaces for people and their everyday lives.'}</p><a href="#contact">{no ? 'La oss snakke om prosjektet ditt' : 'Let’s talk about your project'} ↗</a><div className="exampleArchitecture" aria-hidden="true"><div className="exampleArchitectureSun"/><div className="exampleArchitectureBack"/><div className="exampleArchitectureBuilding"><i/><i/><i/></div><div className="exampleArchitectureFloor"/></div></div>
+    <div className="exampleSiteHero"><span className="exampleSiteEyebrow">ARKITEKTUR & INTERIØR</span><h3>{no ? 'Rom for det som betyr noe.' : 'Room for what matters.'}</h3><p>{no ? 'Vi skaper gjennomtenkte rom for mennesker og hverdagen deres.' : 'Considered spaces for people and their everyday lives.'}</p><a href="#contact">{no ? 'La oss snakke om prosjektet ditt' : 'Let’s talk about your project'} <LandingArrow direction="diagonal"/></a><div className="exampleArchitecture" aria-hidden="true"><div className="exampleArchitectureSun"/><div className="exampleArchitectureBack"/><div className="exampleArchitectureBuilding"><i/><i/><i/></div><div className="exampleArchitectureFloor"/></div></div>
     <div className="exampleServices">{(no ? ['Fra første idé', 'Til et sted å høre til', 'Med deg hele veien'] : ['From the first idea', 'To a place to belong', 'With you all the way']).map((item,i)=><span key={item}><small>0{i+1}</small>{item}</span>)}</div>
 
   </div>
@@ -62,8 +63,6 @@ export default function ProductStory({ language }: { language: Language }) {
       else frame = 0
     }
     const update = () => {
-      // Mobile chapters share one reading position and advance only on request.
-      if (window.matchMedia('(max-width: 900px)').matches) return
       const marker = window.scrollY + Math.min(window.innerHeight * .56, 650)
       let index = 0
       positions.forEach((top,i) => { if (marker >= top) index = i })
@@ -88,13 +87,13 @@ export default function ProductStory({ language }: { language: Language }) {
   }, [])
   const goTo = (step: number) => {
     setActive(step)
-    if (!window.matchMedia('(max-width: 900px)').matches) document.getElementById('story-step-'+step)?.scrollIntoView({block:'start'})
+    document.getElementById('story-step-'+step)?.scrollIntoView({block:'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
   }
   return <section ref={rootRef} className="productStory" id="solutions" aria-label={no ? 'Fra nettside til oppfølging' : 'From website to follow-up'}>
     <div className="storyMountainIntro" id="story-mountain"><div className="storyMountainArt" aria-hidden="true"><StoryMountain /></div><div className="storyIntro"><span className="storyEyebrow">{no ? 'FØLG EN KUNDEREISE' : 'FOLLOW A CUSTOMER JOURNEY'}</span><h2>{no ? 'Se hvordan det henger sammen.' : 'See how it all connects.'}</h2><p>{no ? 'Én eksempelbedrift. Ett spørsmål. Hele veien fra første besøk til teamets oversikt.' : 'One example business. One question. All the way from the first visit to your team’s overview.'}</p></div></div>
-    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyStaticPreview" inert>{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} staticViews/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'La oss finne din løsning' : 'Let’s find your solution')} <span aria-hidden="true">↓</span></a></article>)}</div>
+    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyStaticPreview">{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} playing={active===i && guideVisible}/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'La oss finne din løsning' : 'Let’s find your solution')} <LandingArrow direction="down"/></a></article>)}</div>
     <div className="storyVisual" data-guide-visible={guideVisible}><nav className="storySteps" aria-label={no ? 'Trinn i demonstrasjonen' : 'Demo steps'}>{steps.map((step,i)=><button type="button" key={step.label} aria-label={step.label} aria-current={active===i?'step':undefined} onClick={()=>goTo(i)}><span>0{i+1} <b>{step.label}</b></span><i/></button>)}</nav>
-      <div className="storySlideHint"><span>{active + 1} / {steps.length} &middot; {steps[active].label}</span><span>{active < steps.length - 1 ? <><span className="storyDesktopHint">{no ? 'Rull videre for neste steg' : 'Scroll for the next step'}</span><span className="storyMobileHint">{no ? 'Velg et steg, eller trykk Neste steg' : 'Choose a step, or tap Next step'}</span></> : (no ? 'Hele reisen samlet' : 'The full journey')}</span></div>
+      <div className="storySlideHint"><span>{active + 1} / {steps.length} &middot; {steps[active].label}</span><span>{active < steps.length - 1 ? <><span className="storyDesktopHint">{no ? 'Rull videre for neste steg' : 'Scroll for the next step'}</span><span className="storyMobileHint">{no ? 'Rull videre til neste steg' : 'Scroll to the next step'}</span></> : (no ? 'Hele reisen samlet' : 'The full journey')}</span></div>
       <div className="storyHostCaption"><div className="storyGuideFigure" data-expression={expressions[active]}><VintraHost expression={expressions[active]}/></div><div key={active} className="storyHostWords"><small>{no ? 'VERTEN DIN' : 'YOUR GUIDE'}</small><p>{steps[active].host}</p></div></div>
       <div className="storyBrowser" data-scene={active} role="region" aria-label={no ? 'Visning av nettside, chatbot og adminpanel' : 'Presentation of the website, chatbot and admin workspace'}>
         <div className="storyBrowserBar"><span className="storyBrowserDots" aria-hidden="true"><i/><i/><i/></span><span>{active===4 ? 'vintra / fjord studio' : 'fjordstudio.no'}</span></div>

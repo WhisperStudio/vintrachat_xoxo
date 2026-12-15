@@ -408,6 +408,7 @@ export default function WidgetPreview({
     visitorEmail: visitorContact?.email || '',
     visitorPhone: visitorContact?.phone || '',
   }))
+  bubbleStyle = bubbleStyle.iconChoice === 'orb' ? { ...bubbleStyle, iconChoice: 'chat' } : bubbleStyle
   const [ticketNotice, setTicketNotice] = useState('')
   const [ticketSubmitted, setTicketSubmitted] = useState(false)
   const [previewContactOpen, setPreviewContactOpen] = useState(false)
@@ -420,7 +421,7 @@ export default function WidgetPreview({
   }, [aiEnabled, flow.supportEnabled, flow.ticketsEnabled, activePortalPanel])
   const placement = normalizeChannelPlacement(settings?.channelPlacement)
   const channelLabel = (channel: string) => channel === 'chats' ? t('AI chat', 'AI-chat') : channel === 'support' ? t('Human support', 'Menneskelig support') : t('Tickets', 'Tickets')
-  const navigation = channels.length > 1 ? <nav className={'widget-channel-nav widget-channel-nav--' + placement} aria-label={t('Conversations', 'Samtaler')}>{placement === 'menu' ? <details><summary>{channelLabel(activePortalPanel)}</summary><div>{channels.map(channel => <button type="button" key={channel} disabled={disableSend} aria-pressed={activePortalPanel === channel} onClick={event => { setActivePortalPanel(channel); event.currentTarget.closest('details')?.removeAttribute('open') }}>{channelLabel(channel)}</button>)}</div></details> : channels.map(channel => <button type="button" key={channel} aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>{channelLabel(channel)}</button>)}</nav> : null
+  const navigation = channels.length > 1 ? <nav className={'widget-channel-nav widget-channel-nav--top-tabs' + (highlightedSection === 'header' ? ' preview-section-highlight' : '')} aria-label={t('Conversations', 'Samtaler')}>{channels.map(channel => <button type="button" key={channel} aria-label={channelLabel(channel)} title={channelLabel(channel)} aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>{settings?.channelDisplay === 'icons' ? <span aria-hidden="true">{renderWidgetIcon(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard')}</span> : channelLabel(channel)}</button>)}</nav> : null
   const showSupportPage = flow.ticketsEnabled || designPage === 'tickets'
   const showSupportShortcut = showWidgetSupportShortcut(flow, {
     taskCount: tickets.length,

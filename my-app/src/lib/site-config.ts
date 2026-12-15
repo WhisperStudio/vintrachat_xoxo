@@ -1,5 +1,6 @@
 const DEFAULT_SITE_URL = 'https://vintranordic.com'
-const DEFAULT_CONTACT_EMAIL = 'support@vintrastudio.com'
+const DEFAULT_CONTACT_EMAIL = 'support@vintranordic.com'
+const SOCIAL_CONTACT_EMAIL = 'hello@vintranordic.com'
 const DEFAULT_CONTACT_PHONE = '41761252'
 
 function normalizeSiteUrl(value?: string | null) {
@@ -28,6 +29,7 @@ export const siteConfig = {
   locale: 'nb_NO',
   contact: {
     email: DEFAULT_CONTACT_EMAIL,
+    socialEmail: SOCIAL_CONTACT_EMAIL,
     phone: normalizePhone(process.env.NEXT_PUBLIC_CONTACT_PHONE || DEFAULT_CONTACT_PHONE),
     phoneDisplay: formatPhoneDisplay(process.env.NEXT_PUBLIC_CONTACT_PHONE || DEFAULT_CONTACT_PHONE),
     contactType: 'customer support',

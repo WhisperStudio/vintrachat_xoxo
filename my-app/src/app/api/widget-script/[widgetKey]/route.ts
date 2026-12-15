@@ -1481,7 +1481,8 @@ export async function GET(
     if (channels.length < 2) return '';
     var placement = normalizeChannelPlacement(state.config.settings && state.config.settings.channelPlacement);
     var label = function (channel) { return channel === 'chats' ? 'AI chat' : channel === 'support' ? 'Human support' : 'Tickets'; };
-    var buttons = channels.map(function (channel) { return '<button type="button" data-widget-panel="' + channel + '" aria-pressed="' + (state.activePanel === channel) + '"' + (state.sending ? ' disabled' : '') + '>' + label(channel) + '</button>'; }).join('');
+    var iconOnly = state.config.settings && state.config.settings.channelDisplay === 'icons';
+    var buttons = channels.map(function (channel) { return '<button type="button" data-widget-panel="' + channel + '" aria-label="' + label(channel) + '" title="' + label(channel) + '" aria-pressed="' + (state.activePanel === channel) + '"' + (state.sending ? ' disabled' : '') + '>' + (iconOnly ? renderConfiguredWidgetIconSlot(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard') : label(channel)) + '</button>'; }).join('');
     return '<nav class="widget-channel-nav widget-channel-nav--' + placement + '" aria-label="Conversations">' + (placement === 'menu' ? '<details><summary>' + label(state.activePanel) + '</summary><div>' + buttons + '</div></details>' : buttons) + '</nav>';
   }
 
@@ -2960,7 +2961,7 @@ export async function GET(
       appearance.glassLookEnabled ? 'theme-glass-look' : ''
     ]);
     var position = getPosition(config);
-    var iconChoice = bubbleStyle.iconChoice || 'chat';
+    var iconChoice = bubbleStyle.iconChoice === 'orb' ? 'chat' : (bubbleStyle.iconChoice || 'chat');
     var orbStyle = getOrbStyle(config);
     var bubbleIcon = renderConfiguredWidgetIconSlot(getInterfaceIcon('launcherIcon', '')) || renderIconSlot(icons[iconChoice] || icons.chat);
     var shouldAnimateBubble =

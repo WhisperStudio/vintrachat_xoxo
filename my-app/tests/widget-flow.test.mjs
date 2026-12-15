@@ -112,10 +112,10 @@ test('installed channel switching preserves both conversations and drafts while 
   assert.equal(state.activePanel, 'support', 'keep the destination stable while submitting');
 });
 
-test('navigation shows exactly the enabled channels and supports each placement preset', () => {
+test('navigation shows enabled channels as top tabs and migrates legacy menu placements', () => {
   const state = { assistantEnabled: true, activePanel: 'chats', config: { settings: {} } };
   const flow = { supportEnabled: false, ticketsEnabled: false };
-  const render = vm.runInNewContext(`(${installedFunctions('channelNavigationMarkup')})`, { state, getFlow: () => flow, getWidgetChannels, normalizeChannelPlacement });
+  const render = vm.runInNewContext(`(${installedFunctions('channelNavigationMarkup')})`, { state, getFlow: () => flow, getWidgetChannels, normalizeChannelPlacement, renderConfiguredWidgetIconSlot: name => '<svg data-icon="' + name + '"></svg>' });
   assert.equal(render(), '');
   flow.supportEnabled = true;
   assert.equal((render().match(/data-widget-panel=/g) || []).length, 2);
@@ -124,9 +124,12 @@ test('navigation shows exactly the enabled channels and supports each placement 
     state.config.settings.channelPlacement = placement;
     const markup = render();
     assert.equal((markup.match(/data-widget-panel=/g) || []).length, 3);
-    assert.ok(markup.includes('widget-channel-nav--' + placement));
-    assert.equal(markup.includes('<details>'), placement === 'menu');
+    assert.ok(markup.includes('widget-channel-nav--top-tabs'));
+    assert.equal(markup.includes('<details>'), false);
   }
+  state.config.settings.channelDisplay = 'icons';
+  assert.match(render(), /data-icon="FiMessageCircle"/);
+  assert.match(render(), /aria-label="Human support"/);
   state.assistantEnabled = false;
   assert.doesNotMatch(render(), /data-widget-panel="chats"/);
 });

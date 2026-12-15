@@ -13,7 +13,6 @@ import {
   FiAlertCircle,
   FiAlertTriangle,
   FiEye,
-  FiMinimize2,
   FiCpu,
   FiCreditCard,
   FiDroplet,
@@ -477,7 +476,6 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const [presetNotice, setPresetNotice] = useState('')
   const [selectedPreset, setSelectedPreset] = useState<string | null>(null)
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false)
-  const [compactPreview, setCompactPreview] = useState(false)
   const loadedWidgetKeyRef = useRef('')
   const [savedSnapshot, setSavedSnapshot] = useState(() => createStudioSnapshot(defaultInputs, createDefaultAssistantConfig()))
   const [previewMode, setPreviewMode] = useState<PreviewMode>('desktop')
@@ -973,7 +971,9 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   const selectedModule = STUDIO_MODULES.find(item => item.id === editingModule && activeModules.includes(item.id))
   const hasUnsavedChanges = createStudioSnapshot(inputs, assistantConfigDraft) !== savedSnapshot
   const readiness = getStudioReadiness({ ...assistantConfigDraft, studio: getStudioModuleState(assistantConfigDraft, inputs.settings) }, { isSetup, knowledgeReviewed, settings: inputs.settings })
-  const readyCount = Object.values(readiness).filter(status => status === 'ready' || status === 'optional' || status === 'warning').length
+  const businessReadiness = readiness.knowledge === 'missing' || readiness.personality === 'missing' ? 'missing' : readiness.knowledge === 'warning' || readiness.personality === 'warning' ? 'warning' : readiness.knowledge
+  const visibleReadiness = { features: readiness.features, knowledge: businessReadiness, design: readiness.design }
+  const readyCount = Object.values(visibleReadiness).filter(status => status === 'ready' || status === 'optional' || status === 'warning').length
   const statusText = (status: string) => status === 'missing' ? (no ? 'Mangler oppsett' : 'Setup needed') : status === 'warning' ? (no ? 'Kan brukes – valgfrie felt eller standardvalg bør ses over' : 'Usable – review optional fields or defaults') : status === 'review' ? (no ? 'Må kontrolleres' : 'Review needed') : status === 'optional' ? (no ? 'Valgfritt' : 'Optional') : (no ? 'Klar' : 'Ready')
   const savingText = isSaving ? (no ? 'Lagrer…' : 'Saving…') : saveStatus === 'error' ? (no ? 'Lagring feilet – prøv igjen' : 'Save failed – try again') : hasUnsavedChanges ? (no ? 'Ulagrede endringer' : 'Unsaved changes') : saveStatus === 'success' ? (no ? 'Alle endringer er lagret' : 'All changes saved') : (no ? 'Ingen ulagrede endringer' : 'No unsaved changes')
   useEffect(() => {
@@ -1076,8 +1076,8 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
                   onToggleSection={toggleSection}
                 />
               </section>)
-  const studioPreview = (<StudioPreviewPanel open={mobilePreviewOpen} onClose={() => setMobilePreviewOpen(false)} no={no} compact={compactPreview}>
-            <div className="studioPreviewHeader"><span className="studioEyebrow">{no ? 'FORHÅNDSVISNING' : 'PREVIEW'}</span><button type="button" className="studioPreviewCompactButton" aria-pressed={compactPreview} onClick={() => setCompactPreview(value => !value)} title={no ? 'Kompakt forhåndsvisning' : 'Compact preview'}><FiMinimize2 aria-hidden="true" /><span>{no ? 'Kompakt' : 'Compact'}</span></button>
+  const studioPreview = (<StudioPreviewPanel open={mobilePreviewOpen} onClose={() => setMobilePreviewOpen(false)} no={no} compact={false}>
+            <div className="studioPreviewHeader"><span className="studioEyebrow">{no ? 'FORHÅNDSVISNING' : 'PREVIEW'}</span>
             <div className="previewModeSwitcher" role="group" aria-label={t.previewDevice}>
                   <button
                     type="button"
@@ -1363,18 +1363,17 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
             </div>
 
             {isSetup && <div className="studioSetupIntro"><strong>{no ? 'Gjør chatten til deres egen' : 'Make this chat your own'}</strong><p>{no ? 'Velg funksjoner, fyll inn bedriftens kunnskap og tilpass uttrykket. Hopp fritt mellom områdene. Alt kan endres senere.' : 'Choose features, add business knowledge and customize the look. Move freely between areas. Everything can be changed later.'}</p></div>}
-            <div className="studioReadiness"><span>{no ? 'Oppsettoversikt' : 'Setup overview'}</span><span>{readyCount}/4 {no ? 'områder klare' : 'areas ready'}</span><div role="progressbar" aria-label={no ? 'Oppsettoversikt' : 'Setup overview'} aria-valuenow={readyCount} aria-valuemin={0} aria-valuemax={4}><i style={{ width: (readyCount / 4 * 100) + '%' }} /></div></div>
+            <div className="studioReadiness"><span>{no ? 'Oppsettoversikt' : 'Setup overview'}</span><span>{readyCount}/3 {no ? 'områder klare' : 'areas ready'}</span><div role="progressbar" aria-label={no ? 'Oppsettoversikt' : 'Setup overview'} aria-valuenow={readyCount} aria-valuemin={0} aria-valuemax={3}><i style={{ width: (readyCount / 3 * 100) + '%' }} /></div></div>
             <nav className="studioWorkspaceTabs" aria-label={no ? 'Oppsett av assistenten' : 'Assistant setup'}>
               {([
                 { id: 'features', no: 'Funksjoner', en: 'Features', hintNo: 'Chat, språk og support', hintEn: 'Chat, languages and support', icon: FiSliders },
                 { id: 'knowledge', no: 'Bedriften', en: 'Business', hintNo: 'Kunnskap og kilder', hintEn: 'Knowledge and sources', icon: FiMonitor },
-                { id: 'personality', no: 'Svarstil', en: 'Response style', hintNo: 'Personlighet og grenser', hintEn: 'Personality and boundaries', icon: FiMessageCircle },
                 { id: 'design', no: 'Design', en: 'Design', hintNo: 'Utseende og innhold', hintEn: 'Appearance and content', icon: FiDroplet },
-              ] as const).map(item => <button type="button" key={item.id} disabled={guestTour && item.id !== workspaceMode} aria-current={workspaceMode === item.id ? 'page' : undefined} aria-controls={'studio-category-' + item.id} onClick={() => goToStep(item.id)}><item.icon aria-hidden="true" /><span className="studioNavCopy"><strong>{no ? item.no : item.en}</strong><small>{no ? item.hintNo : item.hintEn}</small></span><span className={'studioNavStatus studioNavStatus--' + readiness[item.id]} title={statusText(readiness[item.id])}>{readiness[item.id] === 'ready' ? <FiCheck aria-hidden="true" /> : readiness[item.id] === 'optional' ? <FiCircle aria-hidden="true" /> : readiness[item.id] === 'missing' ? <FiAlertCircle aria-hidden="true" /> : <FiAlertTriangle aria-hidden="true" />}<span className="studioSrOnly">{statusText(readiness[item.id])}</span></span></button>)}
+              ] as const).map(item => <button type="button" key={item.id} disabled={guestTour && item.id !== workspaceMode} aria-current={workspaceMode === item.id || (item.id === 'knowledge' && workspaceMode === 'personality') ? 'page' : undefined} aria-controls={'studio-category-' + item.id} onClick={() => goToStep(item.id)}><item.icon aria-hidden="true" /><span className="studioNavCopy"><strong>{no ? item.no : item.en}</strong><small>{no ? item.hintNo : item.hintEn}</small></span><span className={'studioNavStatus studioNavStatus--' + visibleReadiness[item.id]} title={statusText(visibleReadiness[item.id])}>{visibleReadiness[item.id] === 'ready' ? <FiCheck aria-hidden="true" /> : visibleReadiness[item.id] === 'optional' ? <FiCircle aria-hidden="true" /> : visibleReadiness[item.id] === 'missing' ? <FiAlertCircle aria-hidden="true" /> : <FiAlertTriangle aria-hidden="true" />}<span className="studioSrOnly">{statusText(visibleReadiness[item.id])}</span></span></button>)}
             </nav>
             {setupError && <p className="studioSetupError" role="alert">{setupError}</p>}
             <fieldset className="studioEditingSurface" disabled={isSaving} aria-label={no ? 'Widgetinnstillinger' : 'Widget settings'}>
-            {(['features', 'knowledge', 'personality'] as const).map(category => <div className="studioCategory studioRules" id={'studio-category-' + category} key={category} hidden={workspaceMode !== category}><StudioModuleList category={category} tutorialModule={guestTour ? category === 'features' ? 'support' : category === 'knowledge' ? 'company' : 'personality' : undefined} assistant={assistantConfigDraft} settings={inputs.settings} no={no} onOpen={openModule} onAdd={addModule} onRemove={async id => { const next = removeStudioModule(assistantConfigDraft, inputs.settings, id); return saveModule(next.assistant as ChatAssistantConfig, next.settings) }} /></div>)}
+            {(['features', 'knowledge'] as const).map(category => <div className="studioCategory studioRules" id={'studio-category-' + category} key={category} hidden={workspaceMode !== category && !(category === 'knowledge' && workspaceMode === 'personality')}><StudioModuleList category={category} tutorialModule={guestTour ? category === 'features' ? 'support' : category === 'knowledge' ? (tourStep === 4 ? 'personality' : 'company') : 'personality' : undefined} assistant={assistantConfigDraft} settings={inputs.settings} no={no} onOpen={openModule} onAdd={addModule} onRemove={async id => { const next = removeStudioModule(assistantConfigDraft, inputs.settings, id); return saveModule(next.assistant as ChatAssistantConfig, next.settings) }} /></div>)}
             <div className="studioCategory studioRules" id="studio-category-design" hidden={workspaceMode !== 'design'}>{designIndex}</div>
             </fieldset>
             <div className="studioSaveBar"><span className={'studioSaveStatus' + (hasUnsavedChanges ? ' isDirty' : '')} role="status">{!hasUnsavedChanges && saveStatus === 'success' ? <FiCheck aria-hidden="true" /> : <FiCircle aria-hidden="true" />}{savingText}</span><button type="button" className="save-btn" disabled={isSaving || isCreatingWidget || (signedIn && (!isAuthenticated || !business))} onClick={() => void saveConfig()}>{isSaving ? (no ? 'Lagrer…' : 'Saving…') : !signedIn ? (no ? 'Logg inn for å lagre' : 'Sign in to save') : isSetup ? (no ? 'Lagre og fullfør' : 'Save and finish') : (no ? 'Lagre endringer' : 'Save changes')}</button></div>

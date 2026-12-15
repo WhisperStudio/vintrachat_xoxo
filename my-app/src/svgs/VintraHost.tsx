@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 import { useId } from 'react'
 import './VintraHost.css'
 
@@ -24,9 +24,13 @@ export default function VintraHost({ className, expression = 'happy', hardHat = 
       <linearGradient id={id + '-glass'}><stop stopColor="#173449"/><stop offset="1" stopColor="#0B1D2B"/></linearGradient>
     </defs>
     <ellipse cx="126" cy="222" rx="55" ry="6" fill="#0B1D2B" opacity=".15"/>
-    {!hardHat && <><path d="m143 42 7-22" stroke="#397FE6" strokeWidth="6" strokeLinecap="round"/>
-    <circle cx="152" cy="17" r="8" fill="#35DFB5" stroke="#C6FFF0" strokeWidth="2"/></>}
+    {!hardHat && <><path d="M125 42V20" stroke="#397FE6" strokeWidth="6" strokeLinecap="round"/>
+    <circle cx="125" cy="17" r="8" fill="#35DFB5" stroke="#C6FFF0" strokeWidth="2"/></>}
     <g fill="#397FE6" stroke="#BCD3E4" strokeWidth="3"><rect x="45" y="76" width="18" height="44" rx="9"/><rect x="186" y="76" width="18" height="44" rx="9"/></g>
+    <g className="vintraHostSleeves" stroke="#D5E0E7" strokeWidth="2" fill={shell}>
+      {hardHat ? <path d="M77 129Q56 126 38 143L46 158Q62 149 78 145Z" /> : <g className="vintraHostLeftHand"><path d="M77 144Q48 159 32 115L47 106Q58 132 76 126Z"/></g>}
+      <path d="M170 136Q202 137 206 165Q205 185 188 184Q172 182 173 169L182 165Q183 153 170 154Z"/>
+    </g>
     <path d="M76 126Q67 160 83 187Q121 219 163 187Q180 162 170 126Z" fill={shell} stroke="#D5E0E7" strokeWidth="2"/>
     <path d="M57 90C57 24 188 23 192 90L188 122Q124 153 62 122Z" fill={shell} stroke="#F3F7FA" strokeWidth="2"/>
     <path d="M70 86C70 69 94 60 125 60S180 69 180 86L178 110Q125 132 72 110Z" fill={glass} stroke="#526878" strokeWidth="3"/>
@@ -39,10 +43,9 @@ export default function VintraHost({ className, expression = 'happy', hardHat = 
       <rect x="117" y="5" width="16" height="45" rx="7" fill="#FFDE77" stroke="#DB9C28" strokeWidth="2"/>
       <rect x="52" y="49" width="145" height="14" rx="6" fill="#FFDA68" stroke="#B97818" strokeWidth="2"/>
     </g>}
-    <path d="m110 156 15 24 15-24" stroke="#35DFB5" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"/>
     <g className="vintraHostArms" stroke="#D5E0E7" strokeWidth="2" fill={shell}>
       {hardHat ? <g className="vintraHostHammer">
-        <path d="M77 129Q56 126 38 143L46 158Q62 149 78 145Z" />
+
         <g transform="rotate(-16 35 137)">
           <rect x="29" y="102" width="11" height="74" rx="4" fill="#A76B3D" stroke="#70462B" />
           <path d="M17 94H49V114H17L9 120L4 117L12 106L4 101L7 96Z" fill="#8FA6B7" stroke="#526878" strokeLinejoin="round" />
@@ -52,10 +55,10 @@ export default function VintraHost({ className, expression = 'happy', hardHat = 
         <path d="M31 138Q27 143 32 152L40 157Q49 155 48 147L45 136Q39 131 35 136Z" />
         <path d="m34 142 8-2m-6 7 8-2" stroke="#87AFC9" strokeWidth="2" strokeLinecap="round" />
       </g> : <g className="vintraHostLeftHand">
-      <path d="M77 144Q48 159 32 115L47 106Q58 132 76 126Z"/>
+
       <path d="M33 116C18 113 14 103 18 98L25 101L19 82Q18 76 24 76L35 94L33 71Q34 65 39 68L45 92L51 78Q55 73 59 79L55 104Q51 117 43 119Z"/>
       </g>}
-      <path d="M170 136Q202 137 206 165Q205 185 188 184Q172 182 173 169L182 165Q183 153 170 154Z"/>
+      <path d="M182 165Q173 167 175 176Q178 186 190 183Q203 180 202 169L195 161Q188 158 182 165Z"/>
     </g>
     {!hardHat && <path d="M12 64 6 57M31 53l-2-10" stroke="#397FE6" strokeWidth="4" strokeLinecap="round"/>}
   </svg>

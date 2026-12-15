@@ -446,6 +446,7 @@ export interface ChatWidgetConfig {
     autoOpen: boolean;
     delayMs: number;
     channelPlacement?: 'top-tabs' | 'bottom-tabs' | 'menu';
+    channelDisplay?: 'text' | 'icons';
     tasksEnabled?: boolean;
     reviewsEnabled?: boolean;
     contactForm?: {

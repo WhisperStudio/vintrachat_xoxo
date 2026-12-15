@@ -117,7 +117,7 @@ export function getDailyConversationCount(
 
 export function canUseBubbleIconChoice(plan: SubscriptionPlan, iconChoice: BubbleIconChoice) {
   if (iconChoice === 'orb') {
-    return isPlanFeatureAvailable(plan, 'orbLauncher')
+    return false
   }
 
   return true

@@ -102,50 +102,37 @@
 .productLanding .storyMountainIntro .storyIntro h2 { max-width: 16ch; margin-inline: auto; }
 
 .storyMobileHint { display: none; }
+/* Native page scrolling keeps every chapter reachable, including on short phones. */
 @media (max-width: 900px) {
-  /* Keep the preview in normal flow, above a single, stable reading area. */
-  .storyLayout { gap: 24px; }
-  .productLanding .storyVisual {
-    position: relative;
-    top: auto;
-    z-index: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 0;
+  html.vintra-story-scroll { scroll-snap-type: y proximity; scroll-padding-top: 88px; }
+  .productLanding .storyLayout { display: block; }
+  .productLanding .storyVisual { display: none; }
+  .storyChapters { display: block; }
+  .productLanding .storyChapters .storyChapter {
+    width: 100%; min-height: calc(100svh - 88px); max-width: 620px;
+    margin: 0 auto; padding: 32px 0 56px; justify-content: flex-start;
+    scroll-snap-align: start; scroll-margin-top: 0;
   }
-  .storyVisual .storyBrowser { order: -1; width: 100%; transform: none; }
-  .storyVisual .storyBrowserCanvas { height: clamp(230px, 38svh, 340px); }
-  .storyVisual .storySteps, .storyVisual .storySlideHint,
-  .storyVisual .storyHostCaption { margin: 0; }
-  .storyDesktopHint { display: none; }
-  .storyMobileHint { display: inline; }
-  .storyChapters { display: grid; isolation: isolate; }
-  .storyChapters .storyChapter {
-    grid-area: 1 / 1;
-    width: 100%;
-    min-height: 0;
-    padding: 0 0 24px;
-    margin: 0 auto;
-    align-self: start;
-    justify-content: flex-start;
-    visibility: hidden;
-    opacity: 0;
-    transform: translateX(-18px);
-    pointer-events: none;
-    transition: opacity 220ms ease, transform 280ms ease, visibility 280ms;
+  .storyChapter + .storyChapter { border-top: 1px solid var(--brand-border); }
+  .productLanding .storyChapter .storyStaticPreview {
+    display: block; position: relative; flex: 0 0 auto;
+    height: clamp(360px, 56svh, 480px); margin-top: 28px; overflow: hidden;
+    border: 1px solid var(--brand-border); border-radius: 20px;
+    background: var(--brand-surface); box-shadow: 0 12px 32px #0b1d2b08;
   }
-  .storyChapters .storyChapter[data-active='true'] {
-    visibility: visible;
-    opacity: 1;
-    transform: translateX(0);
-    pointer-events: auto;
-  }
-  .storyChapter[data-active='true'] ~ .storyChapter { transform: translateX(18px); }
-  .productLanding .storyChapter .storyStaticPreview { display: none; }
+  .storyChapter[data-active='true'] .storyStaticPreview { animation: storyChapterReveal 420ms ease both; }
+  .productLanding .storyStaticPreview > .storyActualWidget { height: 100%; padding: 12px; }
+  .storyStaticPreview .floating-chat-preview { width: 100%; }
+  .storyStaticPreview .chat-widget.open { height: 100%; }
+  .storyStaticPreview .widget-icon { display: none; }
+  .storyStaticPreview .adminPresentation { height: 100%; }
+  .storyStaticPreview .exampleAdmin { min-height: 0; }
+  .storyChapter:not(:last-child) .storyNext { display: none; }
   .storyChapter h2 { margin-block: 16px; }
   .storyChapter > p { line-height: 1.75; }
 }
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-  .storyChapters .storyChapter { transition: none; transform: none; }
+@keyframes storyChapterReveal { from { opacity: .65; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  html.vintra-story-scroll { scroll-snap-type: none; }
+  .storyChapter[data-active='true'] .storyStaticPreview { animation: none; }
 }

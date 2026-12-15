@@ -2,7 +2,7 @@ import { SpruceTree } from '@/svgs/NordicTrees'
 
 /** The original landing-page mountain. */
 export default function StoryMountain() {
- return (<svg className="storyOriginalMountain" viewBox="0 0 1000 700" preserveAspectRatio="none">
+ return (<><svg className="storyOriginalMountain" viewBox="0 0 1000 700" preserveAspectRatio="none">
           <defs>
             {/* Lighting stays inside the original mountain silhouette. */}
             <clipPath id="storyMountainOutline"><path d="M0 700 L38 625 L82 570 L141 520 L191 474 L240 430 L286 383 L319 313 L358 281 L401 194 L443 127 L471 75 L489 36 L505 18 L523 43 L544 88 L568 119 L596 183 L631 230 L659 285 L706 319 L755 369 L808 419 L861 468 L915 520 L962 585 L1000 700 Z" /></clipPath>
@@ -34,11 +34,9 @@ export default function StoryMountain() {
           <path className="mountainCenterFoot" d="M0 700 L0 641 C72 620 129 626 190 637 C251 606 309 603 366 622 C425 593 484 589 542 614 C602 595 659 603 716 627 C775 608 830 614 881 638 C929 625 966 630 1000 644 L1000 700 Z" />
           <path className="mountainFootContour" d="M18 657 C91 638 147 648 205 657 C266 627 321 628 377 645 C435 617 491 615 548 639 C607 621 663 629 719 651 C777 634 830 640 882 659 C927 648 964 651 989 660" />
           <path className="mountainFootContour mountainFootContour--lower" d="M30 680 C108 662 171 674 235 680 C298 652 358 659 417 673 C478 649 537 653 596 674 C657 657 717 667 776 680 C842 663 910 675 976 670" />
-          <g className="mountainSpruces">
-            <SpruceTree x={135} y={533} scale={1.1} />
-            <SpruceTree x={210} y={563} scale={.82} />
-            <SpruceTree x={796} y={531} scale={1.12} />
-            <SpruceTree x={866} y={570} scale={.78} />
-          </g>
-        </svg>)
+
+        </svg>
+        <svg className="storyMountainTrees storyMountainTrees--left" viewBox="0 0 180 190" aria-hidden="true"><SpruceTree x={46} y={12} scale={1.1}/><SpruceTree x={131} y={49} scale={.82}/></svg>
+        <svg className="storyMountainTrees storyMountainTrees--right" viewBox="0 0 180 190" aria-hidden="true"><SpruceTree x={47} y={12} scale={1.1}/><SpruceTree x={132} y={49} scale={.82}/></svg>
+        </>)
 }
