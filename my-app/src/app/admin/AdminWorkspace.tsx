@@ -155,7 +155,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
   const activeTabTitle =
     activeTab === 'overview'
       ? text.overview.title
-      : activeTab === 'widgets' || activeTab === 'builder' ? 'Widget studio'
+      : activeTab === 'widgets' || activeTab === 'builder' ? (language === 'no' ? 'Chatbot og design' : 'Chatbot and design')
       : activeTab === 'subscriptions' ? (language === 'no' ? 'Abonnementer' : 'Subscriptions')
       : activeTab === 'vintra' ? 'Vintra-admin'
       : activeTab === 'websites' ? (language === 'no' ? 'Nettsidebygging' : 'Website builder')
@@ -169,7 +169,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       { id: 'widgets', no: 'Ett sted for assistenten', en: 'One home for your assistant', descNo: 'Bedriften, Svarstil, Funksjoner og Design samler hele oppsettet. Forhåndsvisningen viser endringene. Her finner du også installasjon, synlighet og widgetlisten.', descEn: 'Business, Response style, Features and Design contain your entire setup. The preview shows changes. Installation, visibility and the widget list are here too.', target: () => widgetsPanelRef.current },
       { id: 'chats', no: 'Samtaler med kundene', en: 'Customer conversations', descNo: 'Les samtaler, følg med på henvendelser og svar selv når menneskelig support er aktivert. Velg riktig widget øverst.', descEn: 'Read conversations, follow requests and reply yourself when human support is enabled. Select the right widget at the top.', target: () => chatsPanelRef.current },
       { id: 'tasks', no: 'Tickets og oppgaver', en: 'Tickets and tasks', descNo: 'Her kommer tickets fra kundene og oppgaver teamet oppretter. Følg status, prioritet og kontaktinfo frem til saken er løst.', descEn: 'Find visitor tickets and team tasks here. Track status, priority and contact details until each issue is resolved.', target: () => tasksPanelRef.current },
-      { id: 'feedback', no: 'Anmeldelser', en: 'Reviews', descNo: 'Se vurderinger og kommentarer fra kunder. Om kunden kan gi en anmeldelse, velger du under Funksjoner i Widget studio.', descEn: 'Read customer ratings and comments. Enable reviews under Features in Widget studio.', target: () => feedbackPanelRef.current },
+      { id: 'feedback', no: 'Anmeldelser', en: 'Reviews', descNo: 'Se vurderinger og kommentarer fra kunder. Om kunden kan gi en anmeldelse, velger du under Funksjoner i Chatbot og design.', descEn: 'Read customer ratings and comments. Enable reviews under Features in Chatbot and design.', target: () => feedbackPanelRef.current },
       { id: 'analytics', no: 'Se hva som fungerer', en: 'See what works', descNo: 'Statistikken viser aktivitet og bruk over tid. Bruk den til å forbedre innholdet og oppdage spørsmål kundene ofte stiller.', descEn: 'Statistics show activity and usage over time. Use them to improve content and spot common questions.', target: () => analyticsPanelRef.current },
       { id: 'users', no: 'Teamet og tilgangene', en: 'Your team and access', descNo: 'Inviter kolleger og velg hvem som kan administrere, svare og lese. Antall teammedlemmer avhenger av abonnementet.', descEn: 'Invite colleagues and choose who can manage, reply or read. Team access depends on your plan.', target: () => usersPanelRef.current },
       { id: 'websites', no: 'Nettsidebygging', en: 'Website builder', descNo: 'Utforsk eller utform en nettside for bedriften. Dette er et eget verktøy; du trenger ikke en ny nettside for å bruke chatten.', descEn: 'Explore or design a business website. This is a separate tool; a new website is not required to use chat.' },
@@ -408,7 +408,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
               <div className="adminSidebarGroup">
                 <div className="adminSidebarGroupLabel">{no ? 'Bygg og design' : 'Build and design'}</div>
                 {renderNavItem('websites', no ? 'Nettsidebygging' : 'Website builder')}
-                {renderNavItem('widgets', 'Widget studio')}
+                {renderNavItem('widgets', no ? 'Chatbot og design' : 'Chatbot and design')}
               </div>
               {firebaseUser?.emailVerified && isVintraAdminEmail(firebaseUser.email) && (
                 <div className="adminSidebarGroup">

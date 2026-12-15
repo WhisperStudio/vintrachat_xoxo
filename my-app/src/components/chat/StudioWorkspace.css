@@ -435,6 +435,10 @@ body[data-studio-focus='true'] > :not([data-studio-focus-root]):not(script):not(
 .chatbuilder-page .studioInlineText:hover > svg, .chatbuilder-page .studioInlineText:focus-visible > svg { opacity: 1; }
 .chatbuilder-page .helpCardsContent .starterOptionsEditor { border-color: var(--studio-line); }
 
+.chatbuilder-page .studioModuleRow.studioDesignRecommended { border-color: var(--brand); background: var(--studio-selected); }
+.chatbuilder-page .studioRecommendationLabel { color: var(--brand); font-size: 11px; font-weight: 700; letter-spacing: .06em; }
+.chatbuilder-page .studioPreviewExplanation { margin: 0; padding: 14px 18px; color: var(--muted); font-size: 13px; line-height: 1.7; border-bottom: 1px solid var(--border); }
+
 /* Shared editing affordance across module and design forms; never customer chat fields. */
 .chatbuilder-page :is(.studioModulePage, .studioFocusedDesign, .studioCategory) :is(
   input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']), textarea

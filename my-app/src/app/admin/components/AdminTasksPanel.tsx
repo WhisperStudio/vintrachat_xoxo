@@ -100,8 +100,8 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
     ? { low: 'Lav', medium: 'Middels', high: 'Høy', critical: 'Kritisk' }
     : { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' }
   const taskStatusLabels: Record<SupportTaskStatus, string> = no
-    ? { open: 'Åpen', 'in-progress': 'Pågår', blocked: 'Blokkert', done: 'Fullført' }
-    : { open: 'Open', 'in-progress': 'In progress', blocked: 'Blocked', done: 'Done' }
+    ? { backlog: 'Backlog', open: 'Venter arbeid', 'in-progress': 'Under arbeid', review: 'Venter vurdering', done: 'Ferdig utført', blocked: 'Blokkert' }
+    : { backlog: 'Backlog', open: 'Awaiting work', 'in-progress': 'In progress', review: 'Awaiting review', done: 'Done', blocked: 'Blocked' }
 
   const humanSupportEnabled = business?.chatAssistantConfig?.humanSupportEnabled !== false
   const [loading, setLoading] = useState(true)
@@ -487,6 +487,9 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
         </div>
       ) : null}
 
+      <div className="adminTaskStatusTabs" role="group" aria-label={text.status}>
+        {(['all', 'backlog', 'open', 'in-progress', 'review', 'done', 'blocked'] as const).map(status => <button type="button" key={status} aria-pressed={filters.status === status} onClick={() => setFilters(prev => ({ ...prev, status }))}>{status === 'all' ? text.allStatuses : taskStatusLabels[status]} <span>{tasks.filter(task => (!selectedWidgetKey || task.widgetKey === selectedWidgetKey) && (status === 'all' || task.status === status)).length}</span></button>)}
+      </div>
       <div className="adminTaskFilterBar">
         <label className="adminTaskFilter">
           <span>

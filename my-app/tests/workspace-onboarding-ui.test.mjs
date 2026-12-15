@@ -16,6 +16,7 @@ function component(path, props = {}) {
     react, 'react/jsx-runtime': jsx, 'react-icons/fi': new Proxy({}, { get: () => 'svg' }),
     '@/svgs/VintraHost': { default: 'svg' },
     '@/lib/i18n': { useVintraLanguage: () => ({ language: 'no' }) },
+    '@/lib/site-config': { siteConfig: { contact: { email: 'support@example.com' } } },
     '@/context/AuthContext': { useAuth: () => ({ business: { id: 'business' }, firebaseUser: { getIdToken: async () => 'fixture-token' }, refreshBusiness: async () => { refreshes++ } }) },
   }
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX } }).outputText
@@ -81,4 +82,27 @@ test('guide cannot navigate away from an open editor, but can be dismissed witho
   assert.equal(button(tree, 'Neste').props.disabled, true)
   assert.equal(button(tree, 'Forrige').props.disabled, true)
   assert.equal(button(tree, 'Fortsett på egen hånd').props.disabled, false)
+})
+
+test('installation defaults to simple HTML and returns to it when developer options close', () => {
+  const fixture = component('../src/components/chat/WidgetInstallGuide.tsx', { no: true, widgetKey: 'customer-chat', busy: false, run: async action => { await action(); return true }, onCopied() {} })
+  const code = () => text(nodes(fixture.read()).find(node => node.type === 'pre'))
+  const developerOptions = () => nodes(fixture.read()).find(node => node.type === 'details')
+  assert.equal(developerOptions().props.open, false)
+  assert.equal(code(), '<script src="https://chat.vintrastudio.com/widget/customer-chat.js" async></script>')
+  developerOptions().props.onToggle({ currentTarget: { open: true } })
+  button(fixture.read(), 'React').props.onClick()
+  assert.match(code(), /useEffect/)
+  developerOptions().props.onToggle({ currentTarget: { open: false } })
+  assert.equal(code(), '<script src="https://chat.vintrastudio.com/widget/customer-chat.js" async></script>')
+})
+
+test('installation email contains the selected chat code and leaves recipient selection to the customer', () => {
+  const fixture = component('../src/components/chat/WidgetInstallGuide.tsx', { no: true, widgetKey: 'customer-chat', busy: false, run() {}, onCopied() {} })
+  const link = nodes(fixture.read()).find(node => node.type === 'a' && node.props.href.startsWith('mailto:?'))
+  assert.ok(link)
+  const parameters = new URLSearchParams(link.props.href.split('?')[1])
+  assert.match(parameters.get('body'), /<script src="https:\/\/chat\.vintrastudio\.com\/widget\/customer-chat\.js" async><\/script>/)
+  assert.match(parameters.get('body'), /publiser nettsiden/)
+  assert.equal(fixture.requests.length, 0)
 })

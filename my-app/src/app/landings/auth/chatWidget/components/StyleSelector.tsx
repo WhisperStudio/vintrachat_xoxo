@@ -1025,7 +1025,7 @@ export default function StyleSelector({
         <div className={`advanced-content dropdown-content ${openSections.advanced ? 'open' : ''}`}>
           <div className="advanced-field advanced-field--position">
             <label>{text.labels.screenPosition}</label>
-            <GlassRadioRow name="widget-position" value={position} options={[{ value: 'bottom-right', label: text.options.bottomRight, description: text.options.bottomRight }, { value: 'bottom-left', label: text.options.bottomLeft, description: text.options.bottomLeft }]} onChange={(nextValue) => onPositionChange(nextValue as Position)} />
+            <GlassRadioRow name="widget-position" value={position} options={[{ value: 'bottom-right', label: text.options.bottomRight }, { value: 'bottom-left', label: text.options.bottomLeft }]} onChange={(nextValue) => onPositionChange(nextValue as Position)} />
           </div>
 
           <div className="advanced-field">
@@ -1035,10 +1035,12 @@ export default function StyleSelector({
             </label>
           </div>
 
-          <div className="advanced-field">
-            <label htmlFor="studio-auto-open-delay">{text.labels.autoOpenDelay}</label>
-            <input id="studio-auto-open-delay" type="number" value={settings.delayMs || 3000} onChange={(event) => onSettingsChange({ ...settings, delayMs: parseInt(event.target.value || '0', 10) })} min="0" max="10000" step="500" />
-          </div>
+          <p className="studioInlineHint">{language === 'no' ? 'Når dette er av, åpner kunden chatten selv ved å trykke på chatknappen.' : 'When this is off, customers open chat themselves by pressing the chat button.'}</p>
+          {settings.autoOpen && <div className="advanced-field">
+            <label htmlFor="studio-auto-open-delay">{language === 'no' ? 'Ventetid før chatten åpnes (sekunder)' : 'Wait before chat opens (seconds)'}</label>
+            <input id="studio-auto-open-delay" type="number" value={(settings.delayMs ?? 3000) / 1000} onChange={(event) => { const seconds = Number(event.target.value); if (Number.isFinite(seconds)) onSettingsChange({ ...settings, delayMs: Math.round(Math.min(10, Math.max(0, seconds)) * 1000) }) }} min="0" max="10" step="0.5" />
+            <small>{language === 'no' ? 'For eksempel 3 sekunder. 0 betyr at chatten åpnes med en gang.' : 'For example, 3 seconds. Use 0 to open chat immediately.'}</small>
+          </div>}
         </div>
       </div>
     </>

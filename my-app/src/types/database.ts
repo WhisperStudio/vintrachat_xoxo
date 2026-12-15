@@ -285,7 +285,7 @@ export interface SupportChatSession {
 }
 
 export type SupportTaskPriority = 'low' | 'medium' | 'high' | 'critical';
-export type SupportTaskStatus = 'open' | 'in-progress' | 'blocked' | 'done';
+export type SupportTaskStatus = 'backlog' | 'open' | 'in-progress' | 'review' | 'blocked' | 'done';
 
 export interface SupportTaskComment {
   id: string;

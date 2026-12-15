@@ -53,3 +53,23 @@
 .widgetStudioCreateForm fieldset { display: grid; gap: 12px; border: 1px solid var(--admin-border); padding: 20px; border-radius: 12px; }
 .widgetStudioPresetOption { display: flex; gap: 12px; align-items: center; cursor: pointer; font-size: 14px; line-height: 1.6; }
 .widgetStudioPresetOption input { accent-color: var(--admin-accent); width: 18px; height: 18px; }
+
+.widgetInstallHelp a { color: var(--admin-link, #3559a5); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.widgetFlowSettings details summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+
+.widgetStudioPresetOption { align-items: flex-start; padding: 16px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 12px; }
+.widgetAdminSimple > .widgetStudioCreateForm { box-sizing: border-box; padding: clamp(18px, 3vw, 30px); border: 1px solid var(--admin-border, #cbd5e1); border-radius: 16px; background: var(--admin-surface, #fff); }
+.widgetStudioPresetOption:has(input:checked) { border-color: var(--admin-accent, #126b62); background: var(--admin-accent-soft, #e0f0e9); }
+.widgetStudioPresetOption input { flex: 0 0 auto; margin-top: 3px; }
+.widgetStudioPresetOption > span { display: grid; gap: 5px; }
+.widgetStudioPresetOption small { color: var(--admin-muted, #526579); font-size: 13px; line-height: 1.7; }
+.widgetInstallDelegate { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 22px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 14px; background: var(--admin-surface-soft, #f1f5f9); }
+.widgetInstallDelegate > div { flex: 1 1 280px; }
+.widgetInstallDelegate h3 { margin: 0; font-size: 17px; }
+.widgetInstallDelegate p { margin: 8px 0 0; font-size: 14px; line-height: 1.75; color: var(--admin-muted, #526579); }
+.widgetInstallDelegate a { display: inline-flex; align-items: center; min-height: 44px; padding: 10px 16px; border: 1px solid var(--admin-accent, #126b62); border-radius: 10px; color: var(--admin-accent, #126b62); font-size: 14px; font-weight: 600; text-decoration: none; }
+.widgetInstallDeveloper summary { cursor: pointer; color: var(--admin-muted, #526579); font-size: 14px; padding: 10px 0; }
+.widgetInstallDeveloper[open] .widgetInstallFormats { margin-top: 12px; }
+.widgetAdminSimple :is(button, a, input, textarea, select, summary):focus-visible { outline: 3px solid var(--admin-accent, #126b62); outline-offset: 3px; }
+[data-admin-theme='dark'] .widgetInstallHelp { --admin-link: #a8c5ff; }
+@media (max-width: 600px) { .widgetStudioNav { grid-template-columns: 1fr; } .widgetStudioNav small { display: block; } .widgetInstallDelegate a { justify-content: center; width: 100%; box-sizing: border-box; } }

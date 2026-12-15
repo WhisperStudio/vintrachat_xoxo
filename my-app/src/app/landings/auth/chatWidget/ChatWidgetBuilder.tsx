@@ -724,7 +724,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
     { key: 'footer', label: builderExtraText.sidebar.messageBox, eyebrow: builderExtraText.sidebar.input, icon: FiSend, group: 'content' },
     { key: 'contact', label: no ? 'Kontaktskjema' : 'Contact form', eyebrow: no ? 'SKJEMA' : 'FORM', icon: FiPhone, group: 'content' },
     { key: 'reviews', label: no ? 'Anmeldelser' : 'Reviews', eyebrow: no ? 'TILBAKEMELDING' : 'FEEDBACK', icon: FiCheck, group: 'content' },
-    { key: 'tickets', label: 'Tickets / support', eyebrow: no ? 'OPPFØLGING' : 'FOLLOW-UP', icon: FiLifeBuoy, group: 'content' },
+    { key: 'tickets', label: no ? 'Kontakt og oppfølging' : 'Contact and follow-up', eyebrow: no ? 'OPPFØLGING' : 'FOLLOW-UP', icon: FiLifeBuoy, group: 'content' },
     { key: 'advanced', label: no ? 'Flere innstillinger' : 'More settings', eyebrow: no ? 'TILPASNING' : 'CUSTOMIZATION', icon: FiSliders, group: 'custom' },
     { key: 'plan', label: no ? 'Abonnement' : 'Plan', eyebrow: no ? 'TILGANG' : 'ACCESS', icon: FiCreditCard, group: 'custom' },
   ] as const
@@ -1014,7 +1014,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
   }
 
   const designPresets = (<section className="studioPresets" aria-label={no ? 'Ferdige designstiler' : 'Design presets'}>
-          <div className="studioPresetIntro"><span className="studioEyebrow">{no ? 'ET GODT UTGANGSPUNKT' : 'A GOOD STARTING POINT'}</span><h2>{no ? 'Finn din stil.' : 'Find your style.'}</h2><p>{no ? 'Velg et samlet uttrykk. Behold navn, innhold og logo.' : 'Start with a coordinated look. Keep your name, content and logo.'}</p></div>
+          <div className="studioPresetIntro"><span className="studioEyebrow">{no ? 'ET GODT UTGANGSPUNKT' : 'A GOOD STARTING POINT'}</span><h2>{no ? 'Finn din stil.' : 'Find your style.'}</h2><p>{no ? 'Trykk på en stil og se resultatet i forhåndsvisningen. Navn, innhold og logo beholdes. Du kan prøve flere stiler før du lagrer.' : 'Choose a style and see the result in the preview. Your name, content and logo stay in place. Try different styles before saving.'}</p></div>
           <div className="studioPresetChoices">
             {([
               { id: 'nordic', title: no ? 'Nordisk' : 'Nordic', description: no ? 'Rolig blå. Myke former.' : 'Calm blue. Soft edges.', color: '#285f86' },
@@ -1077,6 +1077,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
                 />
               </section>)
   const studioPreview = (<StudioPreviewPanel open={mobilePreviewOpen} onClose={() => setMobilePreviewOpen(false)} no={no} compact={false}>
+            <p className="studioPreviewExplanation">{no ? 'Slik ser chatten ut for kunden. Prøv knappene her. Husk å lagre for å ta i bruk endringene.' : 'This is how customers see your chat. Try the buttons here. Remember to save to apply your changes.'}</p>
             <div className="studioPreviewHeader"><span className="studioEyebrow">{no ? 'FORHÅNDSVISNING' : 'PREVIEW'}</span>
             <div className="previewModeSwitcher" role="group" aria-label={t.previewDevice}>
                   <button
@@ -1142,9 +1143,9 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
               flashSection={previewFlashTarget}
             />
           </StudioPreviewPanel>)
-  const designIndex = <div className="studioDesignIndex"><div className="studioModuleListIntro"><div><span className="studioEyebrow">DESIGN</span><h1>{no ? 'Velg delen du vil tilpasse' : 'Choose what to customize'}</h1><p>{no ? 'Hvert område åpnes på en egen side. Velg én del og fokuser på den.' : 'Each area opens on its own page. Choose one part and focus on it.'}</p></div></div>
+  const designIndex = <div className="studioDesignIndex"><div className="studioModuleListIntro"><div><span className="studioEyebrow">DESIGN</span><h1>{no ? 'Slik skal kundene møte chatten' : 'How customers see your chat'}</h1><p>{no ? 'Start gjerne med en ferdig stil. Vil du endre mer, velger du en del nedenfor. Du trenger ikke tilpasse alt.' : 'Start with a ready-made style. To change more, choose a part below. You do not need to customize everything.'}</p></div></div>
     {pendingDesign.length > 0 && <p className="studioModuleWarning">{no ? 'Nye deler trenger en designsjekk: ' : 'New modules need a design review: '}{pendingDesign.map(item => no ? item.no : item.en).join(', ')}</p>}
-    <div className="studioModuleRows"><button type="button" className="studioModuleRow" data-design="presets" disabled={guestTour} onClick={() => navigateStudioPage('design', 'presets', selectedWidgetKey)}><StudioModuleIcon id="presets" /><span className="studioModuleRowCopy"><strong>{no ? 'Ferdige designstiler' : 'Design presets'}</strong><span>{no ? 'Velg et samlet uttrykk for chatten.' : 'Choose a coordinated look for your chat.'}</span></span><FiArrowRight aria-hidden="true" /></button>
+    <div className="studioModuleRows"><button type="button" className="studioModuleRow studioDesignRecommended" data-design="presets" disabled={guestTour} onClick={() => navigateStudioPage('design', 'presets', selectedWidgetKey)}><StudioModuleIcon id="presets" /><span className="studioModuleRowCopy"><small className="studioRecommendationLabel">{no ? 'ENKEL START' : 'EASY START'}</small><strong>{no ? 'Velg en ferdig stil' : 'Choose a ready-made style'}</strong><span>{no ? 'Farger og former som passer sammen. Velg én stil og tilpass videre hvis du vil.' : 'Coordinated colors and shapes. Pick a style, then customize further if you wish.'}</span></span><FiArrowRight aria-hidden="true" /></button>
     {visibleBuilderSections.map(section => <button type="button" className="studioModuleRow" data-design={section.key} key={section.key} disabled={guestTour && !isStudioTourChoiceAllowed('design', section.key)} onMouseEnter={() => setHoveredDesignSection(section.key)} onMouseLeave={() => setHoveredDesignSection(null)} onFocus={() => setPreviewHighlightTarget(['bubble', 'header', 'body', 'footer'].includes(section.key) ? section.key as PreviewHighlightTarget : null)} onBlur={() => setHoveredDesignSection(null)} onClick={() => toggleSection(section.key)}><StudioModuleIcon id={section.key === 'contact' ? 'designContact' : section.key} /><span className="studioModuleRowCopy"><strong>{section.label}</strong><span>{sectionDescriptions[section.key]}</span>{pendingDesign.some(item => item.design === section.key) && <small className="studioModuleRowStatus studioModuleRowStatus--warning"><FiAlertTriangle aria-hidden="true" />{no ? 'Nytt design – ikke gjennomgått' : 'New design – not reviewed'}</small>}</span><FiArrowRight aria-hidden="true" /></button>)}</div></div>
   const tourCopy = no ? [
   [

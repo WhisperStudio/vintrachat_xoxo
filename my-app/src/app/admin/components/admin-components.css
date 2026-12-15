@@ -4865,3 +4865,17 @@
   color: var(--admin-text);
   border-color: var(--admin-border);
 }
+
+/* Keep task creation in the conversation workspace. */
+.adminTaskComposerInline { width: 100%; min-width: 0; }
+.adminTaskComposerInline .adminTaskComposerSheet { width: 100%; max-height: none; margin: 0; box-sizing: border-box; box-shadow: none; background: var(--admin-surface, #fff); border-radius: 16px; }
+.adminChatAvailability { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+.adminChatsTranscriptOpen .adminChatTools { display: block; }
+.adminChatsTranscriptOpen .adminChatTranscriptStack { flex: none; height: clamp(480px, 66vh, 900px); max-height: none; }
+.adminTaskStatusTabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.adminTaskStatusTabs button { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 10px; color: var(--admin-text, #16334a); background: var(--admin-surface, #fff); cursor: pointer; }
+.adminTaskStatusTabs button[aria-pressed="true"] { background: #dff1ed; border-color: #367e74; color: #164e46; }
+.adminTaskStatusTabs span { font-size: 12px; opacity: .75; }
+@media (max-width: 700px) { .adminChatsTranscriptOpen .adminChatTranscriptStack { height: 60vh; min-height: 340px; } }
+
+.adminChatsTranscript.adminChatsTranscriptOpen { height: auto; overflow: visible; }

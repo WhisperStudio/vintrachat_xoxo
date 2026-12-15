@@ -931,7 +931,7 @@ export default function AdminChatsPanel({
               <span className="adminChatsUnreadPill">
                 {unreadCount} {text.unread}
               </span>
-              <button
+{!selectedChat && <>              <button
                 type="button"
                 className={`adminSupportPresenceToggle ${supportAvailable ? 'is-available' : ''}`}
                 onClick={() => void handleSupportAvailabilityChange()}
@@ -943,9 +943,9 @@ export default function AdminChatsPanel({
                   ? (language === 'no' ? 'Oppdaterer …' : 'Updating …')
                   : supportAvailable
                     ? (language === 'no' ? 'Tilgjengelig for support' : 'Available for support')
-                    : (language === 'no' ? 'Ikke tilgjengelig' : 'Unavailable')}
+                    : (language === 'no' ? 'Support: utilgjengelig' : 'Support: unavailable')}
               </button>
-              {presenceError ? <p className="adminSupportPresenceError" role="alert">{presenceError}</p> : null}
+              {presenceError ? <p className="adminSupportPresenceError" role="alert">{presenceError}</p> : null}</>}
             </span>
 
             {!hideWidgetPicker && <AdminDropdown
@@ -1261,161 +1261,6 @@ export default function AdminChatsPanel({
         <section className={`adminChatsTranscript ${selectedChat ? 'adminChatsTranscriptOpen' : 'adminChatsTranscriptHidden'}`}>
           {selectedChat ? (
             <>
-              {taskComposerOpen ? (
-                    <div
-                      className="adminTaskComposerOverlay"
-                      role="presentation"
-                      onClick={closeTaskComposer}
-                    >
-                      <div
-                        className={`adminTaskComposerSheet ${isQuickTaskComposer ? 'adminTaskComposerSheetQuick' : 'adminTaskComposerSheetFull'}`}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="admin-task-composer-title"
-                        aria-describedby="admin-task-composer-description"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <div className="adminTaskComposerHeader">
-                          <div>
-                            <span className="adminTaskComposerEyebrow">
-                              {isQuickTaskComposer ? text.quickTask : text.createTask}
-                            </span>
-                            <h2 id="admin-task-composer-title">
-                              {isQuickTaskComposer ? text.quickTask : text.createTask}
-                            </h2>
-                            <p id="admin-task-composer-description">
-                              {isQuickTaskComposer
-                                ? text.quickTaskHint
-                                : text.createTaskHint}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            className="adminTaskComposerClose"
-                            onClick={closeTaskComposer}
-                            aria-label={text.cancel}
-                          >
-                            <FiX />
-                          </button>
-                        </div>
-
-                        <div className="adminTaskComposerBody">
-                          <div className="adminTaskComposerGrid">
-                            <label className="adminTaskField adminTaskFieldFull">
-                              <span>{text.taskTitle}</span>
-                              <input
-                                type="text"
-                                value={taskDraft.title}
-                                onChange={(event) =>
-                                  setTaskDraft((prev) => ({ ...prev, title: event.target.value }))
-                                }
-                                placeholder={text.taskTitlePlaceholder}
-                              />
-                            </label>
-
-                            <label className="adminTaskField adminTaskFieldFull">
-                              <span>{text.description}</span>
-                              <textarea
-                                value={taskDraft.description}
-                                onChange={(event) =>
-                                  setTaskDraft((prev) => ({
-                                    ...prev,
-                                    description: event.target.value,
-                                  }))
-                                }
-                                rows={isQuickTaskComposer ? 3 : 4}
-                                placeholder={text.descriptionPlaceholder}
-                              />
-                            </label>
-
-                            {isQuickTaskComposer ? (
-                              <p className="adminTaskComposerHint">
-                                {text.quickTaskDefaultHint} <strong>{getTaskCategory().name}</strong>.
-                              </p>
-                            ) : (
-                              <>
-                                <label className="adminTaskField">
-                                  <span>{text.category}</span>
-                                  <AdminDropdown
-                                    value={taskDraft.categoryId}
-                                    options={taskCategories.map((category) => ({
-                                      value: category.id,
-                                      label: category.name,
-                                      description: category.default
-                                        ? text.defaultCategory
-                                        : text.customCategory,
-                                    }))}
-                                    onChange={(nextValue) =>
-                                      setTaskDraft((prev) => ({ ...prev, categoryId: nextValue }))
-                                    }
-                                  />
-                                </label>
-
-                                <label className="adminTaskField">
-                                  <span>{text.priority}</span>
-                                  <AdminDropdown
-                                    value={taskDraft.priority}
-                                    options={[
-                                      { value: 'low', label: text.priorities.low },
-                                      { value: 'medium', label: text.priorities.medium },
-                                      { value: 'high', label: text.priorities.high },
-                                      { value: 'critical', label: text.priorities.critical },
-                                    ]}
-                                    onChange={(nextValue) =>
-                                      setTaskDraft((prev) => ({
-                                        ...prev,
-                                        priority: nextValue as SupportTaskPriority,
-                                      }))
-                                    }
-                                  />
-                                </label>
-
-                                <label className="adminTaskField">
-                                  <span>{text.statusLabel}</span>
-                                  <AdminDropdown
-                                    value={taskDraft.status}
-                                    options={[
-                                      { value: 'open', label: text.statuses.open },
-                                      { value: 'in-progress', label: text.statuses.inProgress },
-                                      { value: 'blocked', label: text.statuses.blocked },
-                                      { value: 'done', label: text.statuses.done },
-                                    ]}
-                                    onChange={(nextValue) =>
-                                      setTaskDraft((prev) => ({
-                                        ...prev,
-                                        status: nextValue as SupportTaskStatus,
-                                      }))
-                                    }
-                                  />
-                                </label>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="adminTaskComposerActions">
-                          <button type="button" className="secondaryBtn" onClick={closeTaskComposer}>
-                            {text.cancel}
-                          </button>
-                          <button
-                            type="button"
-                            className="primaryBtn"
-                            onClick={() => void (isQuickTaskComposer ? handleSaveQuickTask() : handleSaveFullTask())}
-                            disabled={taskSaving}
-                          >
-                            {taskSaving
-                              ? text.saving
-                              : isQuickTaskComposer
-                                ? text.saveQuickTask
-                                : text.saveTask}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-
-
               <div className={`adminChatTranscriptStack ${awaitingAcceptance ? 'adminChatTranscriptLocked' : ''}`}>
                 <div className="adminChatMessages" ref={messagesRef}>
                   {selectedChat.messages.map((message) => (
@@ -1546,7 +1391,21 @@ export default function AdminChatsPanel({
                 ) : null}
               </div>
 
-              <div className="adminChatTools">
+              <div className="adminChatTools"><div className="adminChatAvailability">              <button
+                type="button"
+                className={`adminSupportPresenceToggle ${supportAvailable ? 'is-available' : ''}`}
+                onClick={() => void handleSupportAvailabilityChange()}
+                disabled={presenceBusy}
+                aria-pressed={supportAvailable}
+              >
+                <span className="adminSupportPresenceDot" aria-hidden="true" />
+                {presenceBusy
+                  ? (language === 'no' ? 'Oppdaterer …' : 'Updating …')
+                  : supportAvailable
+                    ? (language === 'no' ? 'Tilgjengelig for support' : 'Available for support')
+                    : (language === 'no' ? 'Support: utilgjengelig' : 'Support: unavailable')}
+              </button>
+              {presenceError ? <p className="adminSupportPresenceError" role="alert">{presenceError}</p> : null}</div>
                 <div className="adminChatReplyBox">
                   {replyAttachments.length ? (
                     <div className="adminReplyAttachmentTray">
@@ -1629,7 +1488,162 @@ export default function AdminChatsPanel({
                   </button>
                   </div>
                 </div>
-              </div>
+              </div>              {taskComposerOpen ? (
+                    <div
+                      className="adminTaskComposerInline"
+                      role="region"
+                    >
+                      <div
+                        className={`adminTaskComposerSheet ${isQuickTaskComposer ? 'adminTaskComposerSheetQuick' : 'adminTaskComposerSheetFull'}`}
+                        role="group"
+                        aria-labelledby="admin-task-composer-title"
+                        aria-describedby="admin-task-composer-description"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <div className="adminTaskComposerHeader">
+                          <div>
+                            <span className="adminTaskComposerEyebrow">
+                              {isQuickTaskComposer ? text.quickTask : text.createTask}
+                            </span>
+                            <h2 id="admin-task-composer-title">
+                              {isQuickTaskComposer ? text.quickTask : text.createTask}
+                            </h2>
+                            <p id="admin-task-composer-description">
+                              {isQuickTaskComposer
+                                ? text.quickTaskHint
+                                : text.createTaskHint}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            className="adminTaskComposerClose"
+                            onClick={closeTaskComposer}
+                            aria-label={text.cancel}
+                          >
+                            <FiX />
+                          </button>
+                        </div>
+
+                        <div className="adminTaskComposerBody">
+                          <div className="adminTaskComposerGrid">
+                            <label className="adminTaskField adminTaskFieldFull">
+                              <span>{text.taskTitle}</span>
+                              <input
+                                type="text"
+                                value={taskDraft.title}
+                                onChange={(event) =>
+                                  setTaskDraft((prev) => ({ ...prev, title: event.target.value }))
+                                }
+                                placeholder={text.taskTitlePlaceholder}
+                              />
+                            </label>
+
+                            <label className="adminTaskField adminTaskFieldFull">
+                              <span>{text.description}</span>
+                              <textarea
+                                value={taskDraft.description}
+                                onChange={(event) =>
+                                  setTaskDraft((prev) => ({
+                                    ...prev,
+                                    description: event.target.value,
+                                  }))
+                                }
+                                rows={isQuickTaskComposer ? 3 : 4}
+                                placeholder={text.descriptionPlaceholder}
+                              />
+                            </label>
+
+                            {isQuickTaskComposer ? (
+                              <p className="adminTaskComposerHint">
+                                {text.quickTaskDefaultHint} <strong>{getTaskCategory().name}</strong>.
+                              </p>
+                            ) : (
+                              <>
+                                <label className="adminTaskField">
+                                  <span>{text.category}</span>
+                                  <AdminDropdown
+                                    value={taskDraft.categoryId}
+                                    options={taskCategories.map((category) => ({
+                                      value: category.id,
+                                      label: category.name,
+                                      description: category.default
+                                        ? text.defaultCategory
+                                        : text.customCategory,
+                                    }))}
+                                    onChange={(nextValue) =>
+                                      setTaskDraft((prev) => ({ ...prev, categoryId: nextValue }))
+                                    }
+                                  />
+                                </label>
+
+                                <label className="adminTaskField">
+                                  <span>{text.priority}</span>
+                                  <AdminDropdown
+                                    value={taskDraft.priority}
+                                    options={[
+                                      { value: 'low', label: text.priorities.low },
+                                      { value: 'medium', label: text.priorities.medium },
+                                      { value: 'high', label: text.priorities.high },
+                                      { value: 'critical', label: text.priorities.critical },
+                                    ]}
+                                    onChange={(nextValue) =>
+                                      setTaskDraft((prev) => ({
+                                        ...prev,
+                                        priority: nextValue as SupportTaskPriority,
+                                      }))
+                                    }
+                                  />
+                                </label>
+
+                                <label className="adminTaskField">
+                                  <span>{text.statusLabel}</span>
+                                  <AdminDropdown
+                                    value={taskDraft.status}
+                                    options={[
+                                      { value: 'backlog', label: 'Backlog' },
+                                      { value: 'open', label: text.statuses.open },
+                                      { value: 'review', label: language === 'no' ? 'Venter vurdering' : 'Awaiting review' },
+                                      { value: 'in-progress', label: text.statuses.inProgress },
+                                      { value: 'blocked', label: text.statuses.blocked },
+                                      { value: 'done', label: text.statuses.done },
+                                    ]}
+                                    onChange={(nextValue) =>
+                                      setTaskDraft((prev) => ({
+                                        ...prev,
+                                        status: nextValue as SupportTaskStatus,
+                                      }))
+                                    }
+                                  />
+                                </label>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="adminTaskComposerActions">
+                          <button type="button" className="secondaryBtn" onClick={closeTaskComposer}>
+                            {text.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            className="primaryBtn"
+                            onClick={() => void (isQuickTaskComposer ? handleSaveQuickTask() : handleSaveFullTask())}
+                            disabled={taskSaving}
+                          >
+                            {taskSaving
+                              ? text.saving
+                              : isQuickTaskComposer
+                                ? text.saveQuickTask
+                                : text.saveTask}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
+
+
+
+
             </>
           ) : (
             <div className="adminChatsEmptyState adminChatsTranscriptEmpty">

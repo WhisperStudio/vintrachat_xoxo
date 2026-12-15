@@ -154,7 +154,7 @@ export default function AdminOverviewPanel({
       tone: 'lavender',
     },
     {
-      label: no ? 'Chat-widgets' : 'Chat widgets',
+      label: no ? 'Chatbotter' : 'Chatbots',
       value: business?.chatWidgets?.length || 0,
       detail: no ? 'I bedriften din' : 'In your business',
       icon: FiLayers,
@@ -523,7 +523,7 @@ export default function AdminOverviewPanel({
           <FiSliders />
           <span>
             <strong>
-              {no ? 'Gjør widgeten til din' : 'Make your widget yours'}
+              {no ? 'Tilpass chatboten din' : 'Customize your chatbot'}
             </strong>
             <small>
               {no
