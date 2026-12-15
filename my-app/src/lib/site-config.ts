@@ -21,8 +21,8 @@ export const siteConfig = {
   legalName: 'Vintra',
   alternateName: 'Vintra Studio',
   description:
-    'Vintra is the official site for business websites and AI chatbots. See pricing, support, phone, and email in one place.',
-  tagline: 'Websites and AI chatbots for businesses',
+    'Vi lager AI-chatboter som svarer på spørsmål om priser, tjenester og åpningstider. Legg chatboten på nettsiden du har, og ta over samtalen når det trengs.',
+  tagline: 'AI-chatboter for bedriften din',
   url: normalizeSiteUrl(process.env.NEXT_PUBLIC_APP_URL),
   // Public company address must not inherit a preview or application host.
   publicUrl: DEFAULT_SITE_URL,

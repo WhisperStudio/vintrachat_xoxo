@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og'
+import { siteConfig } from '@/lib/site-config'
 
 export const size = {
   width: 1200,
@@ -83,21 +84,21 @@ export default function OpenGraphImage() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <div style={{ fontSize: 42, fontWeight: 800 }}>Vintra</div>
-                <div style={{ fontSize: 20, color: 'rgba(255,255,255,0.78)' }}>Official site</div>
+                <div style={{ fontSize: 20, color: 'rgba(255,255,255,0.78)' }}>vintranordic.com</div>
               </div>
             </div>
 
             <div style={{ fontSize: 68, fontWeight: 900, lineHeight: 1.02, letterSpacing: -2, display: 'flex', flexDirection: 'column' }}>
-              <span>Business websites</span>
-              <span>and AI chatbots</span>
+              <span>Vi lager chatboter</span>
+              <span>for bedriften din.</span>
             </div>
 
             <div style={{ fontSize: 26, lineHeight: 1.45, color: 'rgba(255,255,255,0.82)', marginTop: 22, maxWidth: 640 }}>
-              Pricing, support, phone and email in one place at chat.vintrastudio.com
+              Gi kundene svar på spørsmål om priser, tjenester og åpningstider, også når du har stengt.
             </div>
 
             <div style={{ display: 'flex', gap: 16, marginTop: 36 }}>
-              {['Websites', 'Chatbots', 'Support'].map((item) => (
+              {['AI-chatbot', 'Kundeservice', 'Oppfølging'].map((item) => (
                 <div
                   key={item}
                   style={{
@@ -125,6 +126,21 @@ export default function OpenGraphImage() {
               justifyContent: 'center',
             }}
           >
+            {siteConfig.contact.phoneDisplay && <div
+              style={{
+                background: 'rgba(255,255,255,0.12)',
+                border: '1px solid rgba(255,255,255,0.16)',
+                borderRadius: 28,
+                padding: '28px 26px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                boxShadow: '0 24px 60px rgba(0,0,0,0.18)',
+              }}
+            >
+              <div style={{ fontSize: 18, color: 'rgba(255,255,255,0.72)' }}>Telefon</div>
+              <div style={{ fontSize: 30, fontWeight: 800 }}>{siteConfig.contact.phoneDisplay}</div>
+            </div>}
             <div
               style={{
                 background: 'rgba(255,255,255,0.12)',
@@ -137,23 +153,8 @@ export default function OpenGraphImage() {
                 boxShadow: '0 24px 60px rgba(0,0,0,0.18)',
               }}
             >
-              <div style={{ fontSize: 18, color: 'rgba(255,255,255,0.72)' }}>Phone</div>
-              <div style={{ fontSize: 30, fontWeight: 800 }}>+47 41 76 12 52</div>
-            </div>
-            <div
-              style={{
-                background: 'rgba(255,255,255,0.12)',
-                border: '1px solid rgba(255,255,255,0.16)',
-                borderRadius: 28,
-                padding: '28px 26px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-                boxShadow: '0 24px 60px rgba(0,0,0,0.18)',
-              }}
-            >
-              <div style={{ fontSize: 18, color: 'rgba(255,255,255,0.72)' }}>Email</div>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>vintrastudio@gmail.com</div>
+              <div style={{ fontSize: 18, color: 'rgba(255,255,255,0.72)' }}>E-post</div>
+              <div style={{ fontSize: 19, fontWeight: 700 }}>{siteConfig.contact.email}</div>
             </div>
           </div>
         </div>

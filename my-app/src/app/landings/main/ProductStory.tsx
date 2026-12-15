@@ -10,18 +10,78 @@ import LandingArrow from './LandingArrow'
 type Language = 'no' | 'en'
 const chapters = {
   no: [
-    { label: 'Nettsiden', title: 'Først, et sted kunden vil bli.', body: 'En nettside skal gjøre det enkelt å forstå hvem dere er, hva dere tilbyr og hvordan kunden kommer videre. Vi bygger et tydelig førsteinntrykk som fungerer på mobil og desktop.', points: ['Design som passer bedriften', 'Tjenestene dine, enkelt forklart', 'En tydelig vei til kontakt'], host: 'Vi starter her. Dette er nettsiden til Fjord Studio, en eksempelbedrift.' },
-    { label: 'Første spørsmål', title: 'Så kommer det et spørsmål.', body: 'Kunden er interessert, men trenger litt hjelp. Chatbotten er tilgjengelig på nettsiden og gir en naturlig vei inn i samtalen, uten at kunden må lete etter riktig side.', points: ['Hjelp der kunden allerede er', 'Svar også utenfor åpningstid', 'Tilpasset ditt visuelle uttrykk'], host: 'Lurer kunden på noe? Jeg viser hvordan chatten kan hjelpe.' },
-    { label: 'Et nyttig svar', title: 'Fra nysgjerrig til litt tryggere.', body: 'Gi chatbotten informasjon om bedriften, tjenestene og vanlige spørsmål. Da kan den forklare tilbudet ditt og hjelpe kunden å finne riktig neste steg.', points: ['Kunnskap du legger inn', 'Tone og språk som passer dere', 'Veiledning til riktig tjeneste'], host: 'Et godt svar gjør tilbudet enklere å forstå. Se hvordan samtalen utvikler seg.' },
-    { label: 'Menneskelig hjelp', title: 'Noen ganger trengs et menneske.', body: 'Når kunden trenger mer hjelp, kan samtalen merkes for oppfølging. Teamet får med seg spørsmålene som allerede er stilt, så kunden slipper å begynne på nytt.', points: ['Be om oppfølging i samtalen', 'Bevar konteksten fra dialogen', 'La teamet ta neste steg'], host: 'Denne kunden vil snakke med teamet. Da følger sammenhengen med videre.' },
-    { label: 'Alt på ett sted', title: 'Og du beholder oversikten.', body: 'I administrasjonen finner du samtalene, følger opp henvendelser og justerer chatbotten. Ett sted å jobbe videre, med informasjonen fra kundedialogen tilgjengelig.', points: ['Samtaler og oppfølging', 'Kunnskap og chatbotdesign', 'Oversikt over aktiviteten'], host: 'Her møtes alt: samtalene, oppgavene og innstillingene dine.' },
+    {
+      label: 'Din chatbot',
+      title: 'En chatbot på nettsiden du har.',
+      body: 'Kunden åpner chatten med ett trykk. Du velger hvordan chatboten ser ut og hva den sier når den ønsker kunden velkommen.',
+      points: ['Dine farger og din logo', 'En personlig velkomst', 'Fungerer på mobil og PC'],
+      host: 'Se etter snakkeboblen hos Fjord Studio. Her starter samtalen.',
+    },
+    {
+      label: 'Spørsmålet',
+      title: '«Kan dere hjelpe oss med å innrede et lite kontor?»',
+      body: 'En kunde vil vite om Fjord Studio tar små oppdrag. Det er sent på kvelden, men kunden kan spørre chatboten med en gang.',
+      points: ['Kunden spør med egne ord', 'Chatten er åpen etter stengetid', 'Kunden slipper å vente på e-post'],
+      host: 'Fjord Studio har stengt for dagen. La oss se hva chatboten svarer.',
+    },
+    {
+      label: 'Svaret',
+      title: 'Chatboten kjenner tjenestene dine.',
+      body: 'Fjord Studio har lagt inn hvilke oppdrag de tar. Derfor kan chatboten fortelle at de hjelper små kontorer med både planløsning og interiør.',
+      points: ['Bruker informasjon du gir den', 'Forklarer hva du tilbyr', 'Spør om kunden vil bli kontaktet'],
+      host: 'Nå vet kunden at Fjord Studio kan hjelpe med akkurat dette kontoret.',
+    },
+    {
+      label: 'Oppfølging',
+      title: 'Du tar over når det trengs.',
+      body: 'Kunden vil gjerne snakke med noen om kontoret. Chatboten merker samtalen for oppfølging, så du kan lese hva kunden trenger før du svarer.',
+      points: ['Kunden ber om kontakt i chatten', 'Du ser hele samtalen', 'Kunden slipper å gjenta seg'],
+      host: 'Når teamet tar kontakt, kan de gå rett til planene for kontoret.',
+    },
+    {
+      label: 'Oversikt',
+      title: 'Se hvem som venter på svar.',
+      body: 'I Vintra finner du samtalene og oppgavene dine på ett sted. Her kan Fjord Studio følge opp kunden og forberede det første møtet.',
+      points: ['Les tidligere samtaler', 'Lag oppgaver fra chatten', 'Se hvilke saker som fortsatt er åpne'],
+      host: 'Her kan du bytte mellom samtaler, oppgaver og oversikt.',
+    },
   ],
   en: [
-    { label: 'The website', title: 'First, a place worth staying.', body: 'Your website should make it easy to understand who you are, what you offer and how to take the next step. We build a clear first impression for mobile and desktop.', points: ['Design that fits your business', 'Your services, clearly explained', 'A clear path to getting in touch'], host: 'Let’s start here. This is Fjord Studio, our example business.' },
-    { label: 'The first question', title: 'Then comes a question.', body: 'Your customer is interested but needs a little help. A chatbot on your website creates a natural way into a conversation without having to find the right page.', points: ['Help where customers already are', 'Answers outside business hours', 'Designed to match your identity'], host: 'Have a question? Let me show you how the chat can help.' },
-    { label: 'A useful answer', title: 'From curious to more confident.', body: 'Give your chatbot information about your business, services and frequently asked questions. It can explain what you offer and help customers find their next step.', points: ['Knowledge you provide', 'Your own tone and language', 'Guidance to the right service'], host: 'A useful answer makes your offering easier to understand. Watch the conversation unfold.' },
-    { label: 'Human help', title: 'Sometimes, it takes a person.', body: 'When a customer needs more help, the conversation can be flagged for follow-up. Your team can see what has already been discussed, without asking the customer to start again.', points: ['Request follow-up in the chat', 'Keep the conversation context', 'Let your team take the next step'], host: 'This customer wants to speak with the team. The context goes with them.' },
-    { label: 'One workspace', title: 'And you stay in the picture.', body: 'Find conversations, follow up on enquiries and adjust your chatbot in the administration workspace. One place to continue working, with the customer conversation at hand.', points: ['Conversations and follow-up', 'Knowledge and chatbot design', 'An overview of activity'], host: 'Here it all comes together: conversations, tasks and settings.' },
+    {
+      label: 'Your chatbot',
+      title: 'A chatbot for the site you already have.',
+      body: 'Customers can open the chat with a tap. You choose how the chatbot looks and how it greets them.',
+      points: ['Your colours and logo', 'A personal welcome', 'Works on mobile and desktop'],
+      host: 'Look for the chat bubble on Fjord Studio’s site. That’s where the conversation starts.',
+    },
+    {
+      label: 'The question',
+      title: '“Can you help us design a small office?”',
+      body: 'A customer wants to know if Fjord Studio takes on small projects. It’s late in the evening, but they can ask the chatbot right away.',
+      points: ['Customers ask in their own words', 'Chat stays open after hours', 'No waiting for an email'],
+      host: 'Fjord Studio has closed for the day. Let’s see how the chatbot replies.',
+    },
+    {
+      label: 'The answer',
+      title: 'Your chatbot knows your services.',
+      body: 'Fjord Studio has told the chatbot which projects it takes on. Now it can explain that the studio handles both layouts and interiors for small offices.',
+      points: ['Uses information you provide', 'Explains what you offer', 'Asks if the customer wants a follow-up'],
+      host: 'Now the customer knows Fjord Studio can help with their office.',
+    },
+    {
+      label: 'Follow-up',
+      title: 'Step in when you’re needed.',
+      body: 'The customer wants to talk to someone about the office. The chatbot flags the conversation for follow-up so you can read what they need before you reply.',
+      points: ['Customers request a call or message in chat', 'You see the full conversation', 'Customers only need to explain once'],
+      host: 'When the team gets in touch, they can go straight to the office plans.',
+    },
+    {
+      label: 'Overview',
+      title: 'See who’s waiting for a reply.',
+      body: 'Vintra keeps your conversations and tasks together. Here, Fjord Studio can follow up with the customer and prepare for their first meeting.',
+      points: ['Read past conversations', 'Create tasks from chats', 'See which requests are still open'],
+      host: 'Switch between conversations, tasks and the overview here.',
+    },
   ],
 }
 
@@ -89,13 +149,20 @@ export default function ProductStory({ language }: { language: Language }) {
     setActive(step)
     document.getElementById('story-step-'+step)?.scrollIntoView({block:'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'})
   }
-  return <section ref={rootRef} className="productStory" id="solutions" aria-label={no ? 'Fra nettside til oppfølging' : 'From website to follow-up'}>
-    <div className="storyMountainIntro" id="story-mountain"><div className="storyMountainArt" aria-hidden="true"><StoryMountain /></div><div className="storyIntro"><span className="storyEyebrow">{no ? 'FØLG EN KUNDEREISE' : 'FOLLOW A CUSTOMER JOURNEY'}</span><h2>{no ? 'Se hvordan det henger sammen.' : 'See how it all connects.'}</h2><p>{no ? 'Én eksempelbedrift. Ett spørsmål. Hele veien fra første besøk til teamets oversikt.' : 'One example business. One question. All the way from the first visit to your team’s overview.'}</p></div></div>
-    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyStaticPreview">{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} playing={active===i && guideVisible}/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'La oss finne din løsning' : 'Let’s find your solution')} <LandingArrow direction="down"/></a></article>)}</div>
+  return <section ref={rootRef} className="productStory" id="solutions" aria-label={no ? 'Slik fungerer chatboten' : 'How the chatbot works'}>
+    <div className="storyMountainIntro" id="story-mountain">
+      <div className="storyMountainArt" aria-hidden="true"><StoryMountain /></div>
+      <div className="storyIntro">
+        <span className="storyEyebrow">{no ? 'Eksempel fra Fjord Studio' : 'Fjord Studio example'}</span>
+        <h2>{no ? 'Se chatboten i aksjon.' : 'See the chatbot in action.'}</h2>
+        <p>{no ? 'Følg en kunde som spør om hjelp til et lite kontor. Se hva chatboten svarer, og hvordan teamet følger opp.' : 'Follow a customer looking for help with a small office. See how the chatbot answers and how the team follows up.'}</p>
+      </div>
+    </div>
+    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyStaticPreview">{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} playing={active===i && guideVisible}/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'Snakk med oss om din chatbot' : 'Talk to us about your chatbot')} <LandingArrow direction="down"/></a></article>)}</div>
     <div className="storyVisual" data-guide-visible={guideVisible}><nav className="storySteps" aria-label={no ? 'Trinn i demonstrasjonen' : 'Demo steps'}>{steps.map((step,i)=><button type="button" key={step.label} aria-label={step.label} aria-current={active===i?'step':undefined} onClick={()=>goTo(i)}><span>0{i+1} <b>{step.label}</b></span><i/></button>)}</nav>
-      <div className="storySlideHint"><span>{active + 1} / {steps.length} &middot; {steps[active].label}</span><span>{active < steps.length - 1 ? <><span className="storyDesktopHint">{no ? 'Rull videre for neste steg' : 'Scroll for the next step'}</span><span className="storyMobileHint">{no ? 'Rull videre til neste steg' : 'Scroll to the next step'}</span></> : (no ? 'Hele reisen samlet' : 'The full journey')}</span></div>
+      <div className="storySlideHint"><span>{active + 1} / {steps.length} &middot; {steps[active].label}</span><span>{active < steps.length - 1 ? <><span className="storyDesktopHint">{no ? 'Rull videre for neste steg' : 'Scroll for the next step'}</span><span className="storyMobileHint">{no ? 'Rull videre til neste steg' : 'Scroll to the next step'}</span></> : (no ? 'Samtaler og oppgaver' : 'Chats and tasks')}</span></div>
       <div className="storyHostCaption"><div className="storyGuideFigure" data-expression={expressions[active]}><VintraHost expression={expressions[active]}/></div><div key={active} className="storyHostWords"><small>{no ? 'VERTEN DIN' : 'YOUR GUIDE'}</small><p>{steps[active].host}</p></div></div>
-      <div className="storyBrowser" data-scene={active} role="region" aria-label={no ? 'Visning av nettside, chatbot og adminpanel' : 'Presentation of the website, chatbot and admin workspace'}>
+      <div className="storyBrowser" data-scene={active} role="region" aria-label={no ? 'Eksempel på chatbot og oppfølging' : 'Chatbot and follow-up example'}>
         <div className="storyBrowserBar"><span className="storyBrowserDots" aria-hidden="true"><i/><i/><i/></span><span>{active===4 ? 'vintra / fjord studio' : 'fjordstudio.no'}</span></div>
         <div className="storyBrowserCanvas"><div className="storyWebsiteLayer" inert><WebsitePreview language={language} onOpen={()=>goTo(1)}/></div>{active<4 && <div className="storyWidgetLayer"><StoryWidget language={language} step={active} onOpen={()=>goTo(1)} onClose={()=>goTo(0)}/></div>}{active===4 && <div className="storyAdminLayer"><StoryAdminPreview language={language} playing={guideVisible}/></div>}</div>
       </div>

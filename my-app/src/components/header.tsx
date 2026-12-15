@@ -939,9 +939,9 @@ export default function Header() {
   const navItems = useMemo<NavItem[]>(() => {
     if (showGuestLinks) {
       return [
-        { href: '/priser', label: language === 'no' ? 'Abonnementer' : 'Subscriptions', icon: <FiCreditCard /> },
-        { href: '/landings/guest/websites', label: text.nav.websites, icon: <FiLayout /> },
         { href: '/landings/auth/chatWidget', label: text.nav.chatWidget, icon: <FiSliders /> },
+        { href: '/priser', label: language === 'no' ? 'Priser' : 'Pricing', icon: <FiCreditCard /> },
+        { href: '/landings/guest/websites', label: text.nav.websites, icon: <FiLayout /> },
         ...(showInvitationCenter
           ? [
               {

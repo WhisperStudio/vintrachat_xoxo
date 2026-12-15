@@ -17,10 +17,10 @@ export default function StoryWidget({ language, step, onOpen, onClose }: {
     { id: 'question', isBot: false, text: no ? 'Kan dere hjelpe oss med å innrede et lite kontor?' : 'Can you help us design a small office?' },
   ]
   if (step >= 2) messages.shift()
-  if (step >= 2) messages.push({ id: 'answer', isBot: true, text: no ? 'Ja! Fjord Studio hjelper med planløsning og interiør for mindre kontorer. Vi starter med å forstå hvordan dere vil bruke rommet. Vil du at teamet følger opp?' : 'Yes! Fjord Studio helps with layouts and interiors for small offices. We start by understanding how you will use the space. Would you like the team to follow up?' })
+  if (step >= 2) messages.push({ id: 'answer', isBot: true, text: no ? 'Ja! Vi hjelper små kontorer med planløsning og interiør. Vil du at vi tar kontakt?' : 'Yes! We help with layouts and interiors for small offices. Would you like us to get in touch?' })
   if (step >= 3) messages.push(
     { id: 'request', isBot: false, text: no ? 'Ja takk, kan noen kontakte meg?' : 'Yes please, can someone contact me?' },
-    { id: 'handoff', isBot: true, text: no ? 'Selvfølgelig. Samtalen er merket for oppfølging i dette eksemplet. Teamet har med seg det vi allerede har snakket om.' : 'Of course. This example conversation is flagged for follow-up. The team has the context of what we have discussed.' },
+    { id: 'handoff', isBot: true, text: no ? 'Klart det! Jeg har merket samtalen for oppfølging, så teamet kan se hva du trenger hjelp med.' : 'Of course! I’ve flagged this chat for follow-up so the team can see what you need help with.' },
   )
   return <div className="storyActualWidget" data-open={step > 0} inert>
     <WidgetPreview

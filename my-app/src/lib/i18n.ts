@@ -100,7 +100,7 @@ export const headerI18n = {
     closeMenu: 'Close menu',
     nav: {
       websites: 'Websites',
-      chatWidget: 'Chat Widget',
+      chatWidget: 'Chatbot',
       invitations: 'Invitations',
       dashboard: 'Dashboard',
       myWebsites: 'My Websites',
@@ -125,7 +125,7 @@ export const headerI18n = {
     closeMenu: 'Lukk meny',
     nav: {
       websites: 'Nettsider',
-      chatWidget: 'Chat-widget',
+      chatWidget: 'Chatbot',
       invitations: 'Invitasjoner',
       dashboard: 'Dashbord',
       myWebsites: 'Konfigurer nettsider',
