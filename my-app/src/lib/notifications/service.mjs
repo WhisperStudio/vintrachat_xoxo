@@ -355,6 +355,8 @@ export function createNotificationService(
       ? data.messages
       : append ? newMessages : [];
     return db.runTransaction(async (tx) => {
+      const parent = await tx.get(db.doc('businesses/' + data.businessId));
+      if (!parent.exists || parent.data().deletionPending) throw new NotificationError('not-found', 'Business unavailable.');
       const chat = await tx.get(ref);
       const entries = candidates.map((message) => ({
         message,

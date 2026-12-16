@@ -124,28 +124,30 @@ export async function POST(req: NextRequest) {
     const rate = await enforceWidgetRateLimit({ businessId: business.id, widgetKey, sessionId, clientId: getClientIp(req), action: 'widget-task', rules: [{ windowMs: 60_000, maxRequests: 3 }] })
     if (!rate.allowed) return NextResponse.json({ error: 'Please wait before submitting another ticket.' }, { status: 429, headers })
     const taskRef = adminDb.collection('businesses').doc(business.id).collection('supportTasks').doc()
-    await taskRef.set({
-      businessId: business.id,
-      widgetKey,
-      chatId: sessionId,
-      sessionId,
-      visitorName: visitorName || null,
-      visitorEmail: flow.showEmail ? String(body.visitorEmail || '').trim() || null : null,
-      visitorPhone: flow.showPhone ? String(body.visitorPhone || '').trim() || null : null,
-      title,
-      description,
-      categoryId: 'general',
-      categoryName: 'General',
-      priority: 'medium',
-      status: 'open',
-      createdBy: 'widget',
-      visitorVisible: true,
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    })
-
-    await adminDb.collection('businesses').doc(business.id).update({
-      updatedAt: FieldValue.serverTimestamp(),
+    const parent = adminDb.collection('businesses').doc(business.id)
+    await adminDb.runTransaction(async tx => {
+      const current = await tx.get(parent)
+      if (!current.exists || current.data()?.deletionPending) throw new Error('Business unavailable')
+      tx.create(taskRef, {
+        businessId: business.id,
+        widgetKey,
+        chatId: sessionId,
+        sessionId,
+        visitorName: visitorName || null,
+        visitorEmail: flow.showEmail ? String(body.visitorEmail || '').trim() || null : null,
+        visitorPhone: flow.showPhone ? String(body.visitorPhone || '').trim() || null : null,
+        title,
+        description,
+        categoryId: 'general',
+        categoryName: 'General',
+        priority: 'medium',
+        status: 'open',
+        createdBy: 'widget',
+        visitorVisible: true,
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      tx.update(parent, { updatedAt: FieldValue.serverTimestamp() })
     })
 
     const createdTask = await taskRef.get()

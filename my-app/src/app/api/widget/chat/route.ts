@@ -199,8 +199,10 @@ async function persistAiOnlyChatLog(args: {
     .find((entry) => entry.role === 'user')
   const preview = latestVisitorMessage?.text || sanitizedMessages.at(-1)?.text || ''
 
-  await aiChatLogRef.set(
-    {
+  await adminDb.runTransaction(async tx => {
+    const business = await tx.get(aiChatLogRef.parent.parent!)
+    if (!business.exists || business.data()?.deletionPending) return
+    tx.set(aiChatLogRef, {
       sessionId: args.sessionId,
       businessId: args.businessId,
       widgetKey: args.widgetKey,
@@ -215,9 +217,8 @@ async function persistAiOnlyChatLog(args: {
         ? aiChatLogSnap.data()?.createdAt || FieldValue.serverTimestamp()
         : FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-    },
-    { merge: true }
-  )
+    }, { merge: true })
+  })
 }
 
 function buildPrompt(args: {

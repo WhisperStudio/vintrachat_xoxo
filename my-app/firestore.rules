@@ -12,11 +12,11 @@ service cloud.firestore {
     function membership(bid) { return get(/databases/$(database)/documents/businesses/$(bid)/users/$(request.auth.uid)).data; }
     function hasMember(bid) { return exists(/databases/$(database)/documents/businesses/$(bid)/users/$(request.auth.uid)); }
     function owner(bid) {
-      return verified() && business(bid).ownerId == request.auth.uid
+      return verified() && !business(bid).get('deletionPending', false) && business(bid).ownerId == request.auth.uid
         && (!hasMember(bid) || membership(bid).get('status', '') != 'disabled');
     }
     function member(bid) {
-      return verified() && (owner(bid) || (hasMember(bid)
+      return verified() && !business(bid).get('deletionPending', false) && (owner(bid) || (hasMember(bid)
         && paidTeamAccess(bid)
         && membership(bid).get('status', '') == 'active'
         && membership(bid).role in ['admin', 'manager', 'support', 'viewer', 'user']));

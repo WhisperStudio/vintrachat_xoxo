@@ -38,6 +38,8 @@ export function createBillingService({ db, stripe, origin, portalConfiguration }
     const ref = accountRef(id), lock = randomUUID();
     await db.runTransaction(async tx => {
       const snapshot = await tx.get(ref);
+      if (snapshot.data()?.deletionPending || !(await tx.get(businessRef(id))).exists)
+        throw new BillingError(409, 'Bedriften er under sletting.')
       if (snapshot.data()?.lockUntil > Date.now()) throw new BillingError(409, 'Abonnementet oppdateres. Prøv igjen om noen sekunder.');
       tx.set(ref, { lock, lockUntil: Date.now() + 180000 }, { merge: true });
     });

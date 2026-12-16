@@ -242,7 +242,7 @@ function route(name, settings, assistant = {}, writes = []) {
           set: async data => writes.push({ path, data }), update: async () => {},
           get: async () => ({ id: 'task-1', data: () => writes.find(item => item.path === path)?.data }),
         });
-        return { adminDb: { collection: name => ({ doc: id => ref(`${name}/${id}`) }) } };
+        return { adminDb: { runTransaction: callback => callback({ get: async () => ({ exists: true, data: () => ({}) }), create: (ref, data) => ref.set(data), update: () => {} }), collection: name => ({ doc: id => ref(`${name}/${id}`) }) } };
       }
       return {};
     },

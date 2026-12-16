@@ -38,9 +38,17 @@ beforeEach(async () => {
 });
 after(async () => { await env?.cleanup(); if (app) await deleteApp(app); });
 
+test('deleting companies and audit information stay locked', async () => {
+  await db.doc('businesses/b1').update({ deletionPending: true });
+  for (const uid of ['staff', 'owner', 'admin']) {
+    await assertFails(getDoc(doc(client(uid), 'businesses/b1')));
+    await assertFails(setDoc(doc(client(uid), 'businesses/b1/supportTasks/new'), { text: 'test' }));
+  }
+});
+
 test('private server collections and arbitrary descendants deny every client, including superadmin', async () => {
   for (const path of ['notificationDevices/d', 'notificationDevices/d/private/x', 'notificationJobs/j', 'notificationJobs/j/attempts/a',
-    'notificationAnnouncements/a', 'notificationReceipts/r', 'pending_auth/u', 'pending_password_resets/u', '_rate_limits/r', 'widgetRateLimits/r', 'billingAccounts/b1', 'businesses/b1/billingUsage/2026-11-07', '_widgetSecrets/b1', 'users/attacker']) {
+    'notificationAnnouncements/a', 'notificationReceipts/r', 'pending_auth/u', 'pending_password_resets/u', '_rate_limits/r', 'widgetRateLimits/r', 'billingAccounts/b1', 'businesses/b1/billingUsage/2026-11-07', '_widgetSecrets/b1', 'users/attacker', '_accountDeletions/u', '_adminActions/log', 'businesses/b1/_adminActions/log']) {
     await db.doc(path).set({ secret: 'test' });
     for (const user of [null, 'staff', 'owner', 'super']) {
       const ref = doc(client(user, true, user === 'super' ? { superAdmin: true } : {}), path);

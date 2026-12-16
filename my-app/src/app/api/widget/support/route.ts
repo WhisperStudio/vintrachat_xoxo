@@ -235,7 +235,7 @@ export async function POST(req: NextRequest) {
       const data = snap.data() || {}
 
       if (snap.exists) {
-        await chatRef.set(
+        await chatRef.update(
           {
             sessionId,
             businessId: business.id,
@@ -252,8 +252,7 @@ export async function POST(req: NextRequest) {
             visitorTypingAt: FieldValue.serverTimestamp(),
             visitorTypingBy: fingerprint || data.visitorTypingBy || null,
             updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
+          }
         )
       }
 
@@ -278,7 +277,7 @@ export async function POST(req: NextRequest) {
       const data = snap.data() || {}
 
       if (snap.exists) {
-        await chatRef.set(
+        await chatRef.update(
           {
             sessionId,
             businessId: business.id,
@@ -295,8 +294,7 @@ export async function POST(req: NextRequest) {
             visitorTypingAt: FieldValue.delete(),
             visitorTypingBy: FieldValue.delete(),
             updatedAt: FieldValue.serverTimestamp(),
-          },
-          { merge: true }
+          }
         )
       }
 

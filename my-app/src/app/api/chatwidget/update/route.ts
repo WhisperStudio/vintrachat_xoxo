@@ -201,7 +201,7 @@ export async function POST(req: NextRequest) {
 
     const businessRef = adminDb.collection('businesses').doc(businessId)
     const businessSnap = await businessRef.get()
-    if (!businessSnap.exists) {
+    if (!businessSnap.exists || businessSnap.data()?.deletionPending) {
       return NextResponse.json({ error: 'Business not found' }, { status: 404 })
     }
 

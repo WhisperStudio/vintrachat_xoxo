@@ -151,22 +151,24 @@ export async function POST(req: NextRequest) {
       .collection('feedback')
       .doc()
 
-    await feedbackRef.set({
-      businessId: business.id,
-      widgetKey,
-      sessionId,
-      visitorName: visitorName || null,
-      rating,
-      text,
-      pageTitle: pageTitle || null,
-      pageUrl: pageUrl || null,
-      countryCode,
-      source: 'widget',
-      createdAt: FieldValue.serverTimestamp(),
-    })
-
-    await adminDb.collection('businesses').doc(business.id).update({
-      updatedAt: FieldValue.serverTimestamp(),
+    const parent = adminDb.collection('businesses').doc(business.id)
+    await adminDb.runTransaction(async tx => {
+      const current = await tx.get(parent)
+      if (!current.exists || current.data()?.deletionPending) throw new Error('Business unavailable')
+      tx.create(feedbackRef, {
+        businessId: business.id,
+        widgetKey,
+        sessionId,
+        visitorName: visitorName || null,
+        rating,
+        text,
+        pageTitle: pageTitle || null,
+        pageUrl: pageUrl || null,
+        countryCode,
+        source: 'widget',
+        createdAt: FieldValue.serverTimestamp(),
+      })
+      tx.update(parent, { updatedAt: FieldValue.serverTimestamp() })
     })
 
     return NextResponse.json(

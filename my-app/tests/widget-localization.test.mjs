@@ -74,7 +74,7 @@ test('translations are reused and long customer text is stored as field values, 
     '@/lib/widget-embed-token.server': { authorizeWidgetRequest: async () => ({ allowed: true }) },
     '@/lib/verified-auth.server': {},
     '@/lib/server-rate-limit': { consumeServerRateLimit: async () => ({ allowed: true }) },
-    '@/lib/firebase-admin': { adminDb: { collection: () => ({ doc: () => ({ get: async () => ({ exists: Boolean(stored), data: () => stored }), set: async value => { stored = value } }) }) } },
+    '@/lib/firebase-admin': { adminDb: { runTransaction: async fn => fn({ get: async () => ({ exists: true, data: () => ({}) }), set: (ref, data) => ref.set(data) }), collection: () => ({ doc: () => ({ get: async () => ({ exists: Boolean(stored), data: () => stored }), set: async value => { stored = value } }) }) } },
     '@/lib/widget-localization': localization, '@/lib/widget-ui-copy': { WIDGET_UI_COPY: ['Close'] },
     '@/lib/cloudflare-ai.server': {
       cloudflareConfigured: () => true,
@@ -88,6 +88,7 @@ test('translations are reused and long customer text is stored as field values, 
   const first = await POST(request)
   assert.equal(first.status, 200)
   assert.equal(first.body.translations[longText], 'SV: ' + longText)
+  assert.equal(stored.businessId, 'business')
   assert.ok(stored.entries.every(entry => !Array.isArray(entry) && typeof entry.source === 'string'))
   const second = await POST(request)
   assert.equal(second.status, 200)

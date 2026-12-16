@@ -242,6 +242,7 @@ export async function getBusinessByWidgetKey(
       const businessSnap = await businessRef.get()
       if (!businessSnap.exists) return null
       const businessData = businessSnap.data() || {}
+      if (businessData.deletionPending) return null
       const widgetData = widgetDoc.data() || {}
       const isDefaultWidget = Boolean(widgetData.isDefault)
       const enforcedPlan = getEffectiveBusinessPlan(
@@ -292,6 +293,7 @@ export async function getBusinessByWidgetKey(
     const businessSnap = legacy.docs[0]
     if (businessSnap) {
       const businessData = businessSnap.data() || {}
+      if (businessData.deletionPending) return null
       const enforcedPlan = getEffectiveBusinessPlan(
         { billing: businessData.billing, chatWidgetConfig: businessData.chatWidgetConfig },
         businessData.chatWidgetConfig

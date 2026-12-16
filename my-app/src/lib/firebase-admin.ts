@@ -29,6 +29,11 @@ function requireAdminApp() {
   return admin.app();
 }
 
+export function getAdminBucket() {
+  const app = requireAdminApp();
+  return admin.storage(app).bucket(process.env.FIREBASE_STORAGE_BUCKET || app.options.projectId + '.firebasestorage.app');
+}
+
 export function getAdminAuth() {
   return admin.auth(requireAdminApp());
 }

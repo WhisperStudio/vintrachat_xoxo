@@ -27,7 +27,7 @@ async function reserveInTransaction(db, businessId, widgetKey, sessionId, now = 
     const business = await tx.get(businessRef);
     const usage = await tx.get(usageRef);
     const session = await tx.get(sessionRef);
-    if (!business.exists) throw new Error('Business not found');
+    if (!business.exists || business.data().deletionPending) throw new Error('Business not found');
     const plan = effectivePlan(business.data(), now.getTime());
     const limits = PLANS[plan];
     const conversations = Number(usage.data()?.conversations || 0);

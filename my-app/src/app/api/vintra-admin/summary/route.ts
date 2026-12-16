@@ -140,12 +140,11 @@ export async function GET(req: NextRequest) {
         const data = businessDoc.data()
         const [usersSnap, chatsSnap, categoriesSnap] = await Promise.all([
           businessDoc.ref.collection('users').get(),
-          businessDoc.ref.collection('supportChats').orderBy('updatedAt', 'desc').limit(5).get(),
+          businessDoc.ref.collection('supportChats').count().get(),
           Promise.resolve(Array.isArray(data.supportTaskCategories) ? data.supportTaskCategories : []),
         ])
 
         const users = mapUsers(usersSnap.docs)
-        const latestChat = chatsSnap.docs[0]?.data() || null
         const analytics = data.chatAnalytics || {}
 
         aggregateAnalytics.totalSessions += Number(analytics.totalSessions || 0)
@@ -183,40 +182,10 @@ export async function GET(req: NextRequest) {
           plan: data.chatWidgetConfig?.plan || 'free',
           assistantEnabled: Boolean(data.chatAssistantConfig?.enabled),
           assistantModel: cloudflareSettings(data.chatAssistantConfig?.model).model,
-          assistantConfig: data.chatAssistantConfig
-            ? {
-                enabled: Boolean(data.chatAssistantConfig.enabled),
-                model: cloudflareSettings(data.chatAssistantConfig?.model).model,
-                forceSelectedModelOnly: Boolean(data.chatAssistantConfig.forceSelectedModelOnly),
-                systemPrompt: String(data.chatAssistantConfig.systemPrompt || ''),
-                businessContext: String(data.chatAssistantConfig.businessContext || ''),
-                restrictions: String(data.chatAssistantConfig.restrictions || ''),
-                supportTriggerKeywords: Array.isArray(data.chatAssistantConfig.supportTriggerKeywords)
-                  ? data.chatAssistantConfig.supportTriggerKeywords
-                  : [],
-                handoffMessage: String(data.chatAssistantConfig.handoffMessage || ''),
-                faqSuggestionsEnabled: Boolean(data.chatAssistantConfig.faqSuggestionsEnabled),
-                faqSuggestions: Array.isArray(data.chatAssistantConfig.faqSuggestions)
-                  ? data.chatAssistantConfig.faqSuggestions
-                  : [],
-                conversationCardsEnabled: Boolean(data.chatAssistantConfig.conversationCardsEnabled),
-                conversationCardsLimit: Number.isFinite(data.chatAssistantConfig.conversationCardsLimit)
-                  ? Number(data.chatAssistantConfig.conversationCardsLimit)
-                  : 4,
-                conversationCards: Array.isArray(data.chatAssistantConfig.conversationCards)
-                  ? data.chatAssistantConfig.conversationCards
-                  : [],
-                widgetIcons: data.chatAssistantConfig.widgetIcons || null,
-                startLanguage: String(data.chatAssistantConfig.startLanguage || 'English'),
-                replyInUserLanguage: Boolean(data.chatAssistantConfig.replyInUserLanguage ?? true),
-                responseStyle: String(data.chatAssistantConfig.responseStyle || ''),
-                extraInstructions: String(data.chatAssistantConfig.extraInstructions || ''),
-              }
-            : null,
           lastChatAt: toIso(data.chatAnalytics?.lastChatAt),
           updatedAt: toIso(data.updatedAt),
           userCount: users.length,
-          chatCount: chatsSnap.size,
+          chatCount: chatsSnap.data().count,
           users,
           categories: categoriesSnap.map((category: any) => ({
             id: String(category.id || ''),
@@ -225,14 +194,6 @@ export async function GET(req: NextRequest) {
             createdAt: toIso(category.createdAt),
             updatedAt: toIso(category.updatedAt),
           })),
-          latestChat: latestChat
-            ? {
-                id: String(latestChat.sessionId || ''),
-                preview: String(latestChat.preview || ''),
-                status: String(latestChat.status || ''),
-                updatedAt: toIso(latestChat.updatedAt),
-              }
-            : null,
         }
       })
     )

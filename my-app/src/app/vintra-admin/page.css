@@ -671,6 +671,10 @@
 }
 
 .vintraAdminBanner {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  box-shadow: var(--admin-shadow);
   margin-top: 14px;
   padding: 14px 16px;
   border-radius: 8px;
@@ -750,3 +754,17 @@
 
 /* The loading state occupies the workspace, centered on both axes. */
 .vintraAdminLoading { max-width: none; margin: 0; min-height: calc(100dvh - 64px); padding: 0; display: grid; place-items: center; border: 0; box-shadow: none; background: transparent; }
+
+.vintraSupport {
+  display: grid;
+  gap: 16px;
+  border-top: 3px solid var(--admin-accent);
+}
+.vintraSupport .vintraAdminSectionHeader { margin-bottom: 0; }
+.vintraSupport h3 { display: flex; gap: 8px; align-items: center; }
+.vintraSupportActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vintraSupportActions a { text-decoration: none; }
+.vintraSupportActions span { font-size: .85rem; color: var(--admin-text-soft); }
+.vintraAdminDetails :is(input, textarea, select) { box-sizing: border-box; min-width: 0; }
+.vintraAdminDetails :is(h2, h3, p, span, strong) { overflow-wrap: anywhere; }
+.vintraAdminDetails button:disabled { opacity: .55; cursor: not-allowed; }

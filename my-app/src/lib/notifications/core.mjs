@@ -9,7 +9,7 @@ export const isSuperAdmin = (token) =>
   (token.superAdmin === true ||
     token.email?.toLowerCase() === 'vintrastudio@gmail.com');
 export const isMember = (business, membership, uid) =>
-  membership?.status !== 'disabled' && (business?.ownerId === uid ||
+  !business?.deletionPending && membership?.status !== 'disabled' && (business?.ownerId === uid ||
     (membership && ['admin', 'support', 'manager', 'viewer', 'user'].includes(membership.role) && membership.status === 'active'));
 export const isSupportMember = (business, membership, uid) =>
   isMember(business, membership, uid) && (business?.ownerId === uid ||

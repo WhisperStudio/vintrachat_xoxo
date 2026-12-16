@@ -70,10 +70,11 @@ type VintraBusiness = {
   chatCount: number
   users: VintraUser[]
   categories: VintraCategory[]
-  latestChat?: { id: string; preview: string; status: string; updatedAt?: string | null } | null
   assistantConfig?: {
     enabled: boolean
     model: string
+    setupCompleted?: boolean
+    knowledgeBase?: Partial<Record<Fact, string>>
     systemPrompt?: string
     businessContext?: string
     restrictions?: string
@@ -136,7 +137,12 @@ type VintraSummary = {
   businesses: VintraBusiness[]
 }
 
+const factLabels = { offerings: 'Produkter og tjenester', pricing: 'Priser og betingelser', openingHours: 'Åpningstider', contactInfo: 'Offentlig kontaktinformasjon' }
+type Fact = keyof typeof factLabels
+
 type DraftState = {
+  knowledgeBase: Record<Fact, string>
+  setupCompleted: boolean
   name: string
   email: string
   plan: string
@@ -155,12 +161,55 @@ type DraftState = {
   forceSelectedModelOnly: boolean
 }
 
+type SetupWidget = Pick<DraftState, 'name' | 'email' | 'plan'> & {
+  id: string
+  label: string
+  revision: string
+  assistant: NonNullable<VintraBusiness['assistantConfig']>
+}
+type Setup = { businessId: string; activeId: string; widgets: SetupWidget[]; billed: boolean; deleting: boolean }
+
+function draftFor(widget: SetupWidget): DraftState {
+  const config = widget.assistant
+  return {
+    setupCompleted: config.setupCompleted !== false,
+    knowledgeBase: { offerings: '', pricing: '', openingHours: '', contactInfo: '', ...config.knowledgeBase },
+    name: widget.name, email: widget.email, plan: widget.plan,
+    assistantEnabled: config.enabled, assistantModel: config.model,
+    systemPrompt: config.systemPrompt || '', businessContext: config.businessContext || '',
+    restrictions: config.restrictions || '', handoffMessage: config.handoffMessage || '',
+    supportTriggerKeywords: (config.supportTriggerKeywords || []).join(', '),
+    faqSuggestionsEnabled: config.faqSuggestionsEnabled ?? true,
+    faqSuggestions: (config.faqSuggestions || []).join('\n'),
+    replyInUserLanguage: config.replyInUserLanguage ?? true, responseStyle: config.responseStyle || '',
+    extraInstructions: config.extraInstructions || '', forceSelectedModelOnly: config.forceSelectedModelOnly ?? false,
+  }
+}
+
+function changedSettings(widget: SetupWidget, draft: DraftState) {
+  const before = draftFor(widget)
+  const profile: Record<string, unknown> = {}
+  const assistantConfig: Record<string, unknown> = {}
+  for (const field of Object.keys(draft) as (keyof DraftState)[]) {
+    if (draft[field] === before[field]) continue
+    if (field === 'knowledgeBase') {
+      const facts = Object.entries(draft.knowledgeBase).filter(([key, value]) => value !== before.knowledgeBase[key as Fact])
+      if (facts.length) assistantConfig.knowledgeBase = Object.fromEntries(facts)
+    }
+    else if (field === 'name' || field === 'email' || field === 'plan') profile[field] = draft[field]
+    else if (field === 'supportTriggerKeywords' || field === 'faqSuggestions')
+      assistantConfig[field] = draft[field].split(field === 'faqSuggestions' ? '\n' : ',').map(s => s.trim()).filter(Boolean)
+    else assistantConfig[field === 'assistantEnabled' ? 'enabled' : field === 'assistantModel' ? 'model' : field] = draft[field]
+  }
+  return { ...profile, assistantConfig, revision: widget.revision, widgetId: widget.id }
+}
+
 type VintraTab = 'errors' | 'overview' | 'businesses' | 'cloudflare' | 'database'
 
 const TAB_LABELS: Array<{ id: VintraTab; label: string; icon: ReactElement }> = [
   { id: 'errors', label: 'Feilanalyse', icon: <FiActivity /> },
   { id: 'overview', label: 'Overview', icon: <FiBarChart2 /> },
-  { id: 'businesses', label: 'Businesses', icon: <FiDatabase /> },
+  { id: 'businesses', label: 'Kundehjelp', icon: <FiDatabase /> },
   { id: 'cloudflare', label: 'Cloudflare Workers AI', icon: <FiTool /> },
   { id: 'database', label: 'Database', icon: <FiUsers /> },
 ]
@@ -398,38 +447,49 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     }
   }, [firebaseUser, isAllowed, loading, router])
 
-  useEffect(() => {
-    if (!selectedBusiness) {
-      setDraft(null)
-      return
-    }
-
-    setSelectedBusinessId(selectedBusiness.id)
-    setDraft({
-      name: selectedBusiness.name,
-      email: selectedBusiness.email,
-      plan: selectedBusiness.plan,
-      assistantEnabled: selectedBusiness.assistantEnabled,
-      assistantModel: selectedBusiness.assistantModel,
-      systemPrompt: selectedBusiness.assistantConfig?.systemPrompt || '',
-      businessContext: selectedBusiness.assistantConfig?.businessContext || '',
-      restrictions: selectedBusiness.assistantConfig?.restrictions || '',
-      supportTriggerKeywords: (selectedBusiness.assistantConfig?.supportTriggerKeywords || []).join(', '),
-      handoffMessage: selectedBusiness.assistantConfig?.handoffMessage || '',
-      faqSuggestionsEnabled: selectedBusiness.assistantConfig?.faqSuggestionsEnabled ?? true,
-      faqSuggestions: (selectedBusiness.assistantConfig?.faqSuggestions || []).join('\n'),
-      replyInUserLanguage: selectedBusiness.assistantConfig?.replyInUserLanguage ?? true,
-      responseStyle: selectedBusiness.assistantConfig?.responseStyle || '',
-      extraInstructions: selectedBusiness.assistantConfig?.extraInstructions || '',
-      forceSelectedModelOnly: selectedBusiness.assistantConfig?.forceSelectedModelOnly ?? false,
-    })
-  }, [selectedBusiness])
+  const [setup, setSetup] = useState<Setup | null>(null)
+  const [widgetId, setWidgetId] = useState('')
+  const [reloadSetup, setReloadSetup] = useState(0)
+  const savedSelection = useRef<{ businessId: string; widgetId: string } | null>(null)
+  const [caseId, setCaseId] = useState('')
+  const [authorized, setAuthorized] = useState(false)
+  const instruction = { caseId: caseId.trim(), authorized }
+  const canAct = authorized && /^[\w-]{3,48}$/.test(instruction.caseId)
+  const currentId = selectedBusiness?.id
+  const widget = currentId === setup?.businessId ? setup?.widgets.find(w => w.id === widgetId) : undefined
+  const dirty = !!widget && !!draft && JSON.stringify(draft) !== JSON.stringify(draftFor(widget))
+  const mayDiscard = () => !dirty || window.confirm('Forkaste ulagrede endringer?')
 
   useEffect(() => {
+    if (!currentId || activeTab !== 'businesses' || !isAllowed || !firebaseUser) return
+    const controller = new AbortController()
+    setSetup(null)
+    setDraft(null)
+    void vintraFetch('/api/vintra-admin/businesses/' + encodeURIComponent(currentId), {
+      signal: controller.signal, cache: 'no-store',
+    }).then(async response => {
+      const payload = await response.json() as Setup & { error?: string }
+      if (!response.ok) throw new Error(payload.error || 'Kunne ikke hente oppsett.')
+      if (controller.signal.aborted || currentId !== payload.businessId) return
+      const saved = savedSelection.current
+      const first = (saved?.businessId === currentId && payload.widgets.find(w => w.id === saved.widgetId))
+        || payload.widgets.find(w => w.id === payload.activeId) || payload.widgets[0]
+      savedSelection.current = null
+      setSetup(payload)
+      setWidgetId(first.id)
+      setDraft(draftFor(first))
+    }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) })
+    return () => controller.abort()
+  }, [currentId, activeTab, reloadSetup, firebaseUser, isAllowed])
+
+  useEffect(() => {
+    setAuthorized(false)
+    setCaseId('')
+    setNewCategoryName('')
     setConfirmBusinessDelete(false)
     setConfirmUserDelete({})
     setConfirmCategoryDelete({})
-  }, [selectedBusiness?.id])
+  }, [currentId, activeTab])
 
   useEffect(() => {
     deletionInProgress.current = busy || confirmBusinessDelete || Object.values(confirmUserDelete).some(Boolean) || Object.values(confirmCategoryDelete).some(Boolean)
@@ -498,57 +558,43 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }, [firebaseUser, isAllowed])
 
   const saveBusiness = async () => {
-    if (!selectedBusiness || !draft) return
+    if (!selectedBusiness || !draft || !widget || busy || !canAct || !dirty) return
     setBusy(true)
     setStatusMessage('')
     setError('')
-
     try {
-      const planChanged = draft.plan !== selectedBusiness.plan
-      const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}`, {
+      const response = await vintraFetch('/api/vintra-admin/businesses/' + encodeURIComponent(selectedBusiness.id), {
         method: 'PATCH',
-        body: JSON.stringify({
-          name: draft.name,
-          email: draft.email,
-          plan: planChanged ? draft.plan : undefined,
-          assistantConfig: {
-            enabled: draft.assistantEnabled,
-            model: draft.assistantModel,
-            systemPrompt: draft.systemPrompt,
-            businessContext: draft.businessContext,
-            restrictions: draft.restrictions,
-            supportTriggerKeywords: draft.supportTriggerKeywords
-              .split(',')
-              .map((entry) => entry.trim())
-              .filter(Boolean),
-            handoffMessage: draft.handoffMessage,
-            faqSuggestionsEnabled: draft.faqSuggestionsEnabled,
-            faqSuggestions: draft.faqSuggestions
-              .split(/\n|,/)
-              .map((entry) => entry.trim())
-              .filter(Boolean),
-            replyInUserLanguage: draft.replyInUserLanguage,
-            responseStyle: draft.responseStyle,
-            extraInstructions: draft.extraInstructions,
-            forceSelectedModelOnly: draft.forceSelectedModelOnly,
-          },
-        }),
+        body: JSON.stringify({ ...instruction, ...changedSettings(widget, draft) }),
       })
-
       const payload = await response.json()
-      if (!response.ok) throw new Error(payload.error || 'Could not save business')
-
-      setStatusMessage('Business settings saved')
+      if (!response.ok) throw new Error(payload.error || 'Kunne ikke lagre.')
+      savedSelection.current = { businessId: selectedBusiness.id, widgetId: widget.id }
+      setStatusMessage('Lagret endringer for ' + selectedBusiness.name + ' · ' + widget.label)
+      setReloadSetup(n => n + 1)
       await loadSummary()
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save business')
+      setError(saveError instanceof Error ? saveError.message : 'Kunne ikke lagre.')
     } finally {
       setBusy(false)
     }
   }
 
+  const copyHelpLink = async (install = false) => {
+    if (!widget) return
+    const text = install
+      ? '<script defer src="https://chat.vintrastudio.com/widget/' + encodeURIComponent(widget.id) + '.js"></script>'
+      : window.location.origin + '/auth/forgot-password'
+    try {
+      await navigator.clipboard.writeText(text)
+      setStatusMessage(install ? 'Installasjonskoden er kopiert.' : 'Lenken til selvbetjent passordbytte er kopiert.')
+    } catch { window.prompt('Kopier teksten', text) }
+  }
+
   const deleteBusiness = async () => {
-    if (!selectedBusiness || !confirmBusinessDelete || busy) return
+    if (!selectedBusiness || !confirmBusinessDelete || busy || !canAct) return
+    const target = selectedBusiness.name || selectedBusiness.id
+    if (!mayDiscard() || window.prompt('Skriv «' + target + '» for å slette bedriften og tilhørende kontoer permanent.') !== target) return
     setBusy(true)
     setStatusMessage('')
     setError('')
@@ -556,40 +602,41 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}`, {
         method: 'DELETE',
-        body: JSON.stringify({ confirm: confirmBusinessDelete }),
+        body: JSON.stringify({ ...instruction, target, confirm: true }),
       })
 
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not delete business')
 
       setSummary(current => current ? { ...current, businesses: current.businesses.filter(business => business.id !== selectedBusiness.id) } : current)
-      setStatusMessage('Bedriften og tilhørende data er slettet fra databasen.')
+      setStatusMessage('Bedriften er slettet. Delte kontoer og Vintra-administratorer er beholdt.')
       setConfirmBusinessDelete(false)
       setSelectedBusinessId(null)
       await loadSummary()
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'Could not delete business')
+      setError(deleteError instanceof Error ? deleteError.message : 'Kunne ikke slette bedriften.')
+      setReloadSetup(n => n + 1)
     } finally {
       setBusy(false)
     }
   }
 
   const addCategory = async () => {
-    if (!selectedBusiness || !newCategoryName.trim()) return
+    if (!selectedBusiness || !newCategoryName.trim() || !canAct || busy) return
     setBusy(true)
     setStatusMessage('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}/categories`, {
         method: 'POST',
-        body: JSON.stringify({ name: newCategoryName }),
+        body: JSON.stringify({ ...instruction, name: newCategoryName.trim() }),
       })
 
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not add category')
 
       setNewCategoryName('')
-      setStatusMessage('Category added')
+      setStatusMessage('Kategori lagt til.')
       await loadSummary()
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : 'Could not add category')
@@ -599,14 +646,14 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const removeCategory = async (categoryId: string) => {
-    if (!selectedBusiness || !confirmCategoryDelete[categoryId] || busy) return
+    if (!selectedBusiness || !confirmCategoryDelete[categoryId] || busy || !canAct) return
     setBusy(true)
     setStatusMessage('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}/categories`, {
         method: 'DELETE',
-        body: JSON.stringify({ categoryId, confirm: confirmCategoryDelete[categoryId] }),
+        body: JSON.stringify({ ...instruction, categoryId, confirm: confirmCategoryDelete[categoryId] }),
       })
 
       const payload = await response.json()
@@ -623,24 +670,29 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const removeUser = async (userId: string) => {
-    if (!selectedBusiness || !confirmUserDelete[userId] || busy) return
+    if (!selectedBusiness || !confirmUserDelete[userId] || busy || !canAct) return
+    const user = selectedBusiness.users.find(u => u.id === userId)
+    if (!user) return
+    const target = user.email || userId
+    if (window.prompt('Skriv «' + target + '» for å slette brukeren fra ' + selectedBusiness.name + '. Innloggingen slettes ved siste medlemskap.') !== target) return
     setBusy(true)
     setStatusMessage('')
 
     try {
       const response = await vintraFetch(`/api/vintra-admin/businesses/${selectedBusiness.id}/users/${userId}`, {
         method: 'DELETE',
-        body: JSON.stringify({ confirm: confirmUserDelete[userId] }),
+        body: JSON.stringify({ ...instruction, target, confirm: true }),
       })
 
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || 'Could not remove user')
 
-      setStatusMessage('Medlemskapet er slettet fra bedriftens database.')
+      setStatusMessage(payload.accountDeleted ? 'Brukerdata og innloggingskonto er slettet.' : 'Medlemskapet er slettet. Brukeren har fortsatt tilgang til andre bedrifter.')
       setConfirmUserDelete((current) => ({ ...current, [userId]: false }))
       await loadSummary()
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Could not remove user')
+      await loadSummary()
+      setError(nextError instanceof Error ? nextError.message : 'Kunne ikke slette brukeren.')
     } finally {
       setBusy(false)
     }
@@ -730,7 +782,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
             type="button"
             className={`vintraAdminTab ${activeTab === tab.id ? 'active' : ''}`}
             aria-current={activeTab === tab.id ? 'page' : undefined}
-            onClick={() => setActiveTab(tab.id)}
+            disabled={busy}
+            onClick={() => { if (activeTab === tab.id || mayDiscard()) setActiveTab(tab.id) }}
           >
             {tab.icon}
             <span>{tab.label}</span>
@@ -825,26 +878,33 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
           <aside className="vintraAdminPanel">
             <div className="vintraAdminPanelHeader">
               <div>
-                <h2>Businesses</h2>
-                <p>{summary?.businesses.length ?? 0} businesses in database</p>
+                <h2>Bedrifter</h2>
+                <p>{summary?.businesses.length ?? 0} bedrifter</p>
               </div>
               <span>{summary?.businesses.length ?? 0}</span>
             </div>
 
-            <label className="vintraAdminSearch">Søk etter bedrift<input type="search" value={businessSearch} onChange={event => setBusinessSearch(event.target.value)} placeholder="Navn eller e-post" /></label>
+            <label className="vintraAdminSearch">Søk etter bedrift eller bruker<input type="search" value={businessSearch} onChange={event => setBusinessSearch(event.target.value)} placeholder="Navn eller e-post" /></label>
             <div className="vintraAdminList">
-              {summary?.businesses.filter(business => (business.name + ' ' + business.email).toLowerCase().includes(businessSearch.trim().toLowerCase())).map((business) => (
+              {summary?.businesses.filter(business => [business.name, business.email, ...business.users.flatMap(u => [u.displayName, u.email])].join(' ').toLowerCase().includes(businessSearch.trim().toLowerCase())).map((business) => (
                 <button
                   key={business.id}
                   type="button"
                   className={`vintraAdminListItem ${selectedBusiness?.id === business.id ? 'active' : ''}`}
                   aria-pressed={selectedBusiness?.id === business.id}
-                  onClick={() => setSelectedBusinessId(business.id)}
+                  disabled={busy}
+                  onClick={() => {
+                    if (business.id !== selectedBusiness?.id && mayDiscard()) {
+                      setError('')
+                      setStatusMessage('')
+                      setSelectedBusinessId(business.id)
+                    }
+                  }}
                 >
                   <strong>{business.name}</strong>
                   <span>{business.email}</span>
                   <small>
-                    {business.userCount} users · {business.chatCount} chats · {business.plan}
+                    {business.userCount} brukere · {business.chatCount} chatter · {business.plan}
                   </small>
                 </button>
               ))}
@@ -852,38 +912,78 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
           </aside>
 
           <section className="vintraAdminPanel vintraAdminDetails">
-            {selectedBusiness && draft ? (
+            {selectedBusiness && draft && widget && setup ? (
               <>
                 <div className="vintraAdminPanelHeader">
                   <div>
                     <h2>{selectedBusiness.name}</h2>
-                    <p>Owner: {selectedBusiness.email}</p>
+                    <p>{selectedBusiness.email}</p>
                   </div>
-                  <div className="vintraAdminBadge">Updated {formatDate(selectedBusiness.updatedAt)}</div>
+                  <div className="vintraAdminBadge">Oppdatert {formatDate(selectedBusiness.updatedAt)}</div>
                 </div>
 
+                <div className="vintraAdminSection vintraSupport">
+                  <div className="vintraAdminSectionHeader">
+                    <div>
+                      <h3><FiShield /> Kundehjelp</h3>
+                      <p>Du jobber som Vintra. Endringer logges med saksreferanse, tidspunkt og administrator.</p>
+                    </div>
+                    <span className="vintraAdminBadge">{setup.deleting ? 'Sletting pågår' : canAct ? 'Oppdrag bekreftet' : 'Kun lesing'}</span>
+                  </div>
+                  <div className="vintraAdminFormGrid">
+                    <label>
+                      <span>Saksreferanse uten personopplysninger</span>
+                      <input value={caseId} maxLength={48} placeholder="V-1042" disabled={busy}
+                        onChange={e => { setCaseId(e.target.value); setAuthorized(false) }} />
+                    </label>
+                    <label>
+                      <span>Chat som skal konfigureres</span>
+                      <select value={widgetId} disabled={busy || setup.deleting} onChange={event => {
+                        const next = setup.widgets.find(w => w.id === event.target.value)
+                        if (!next || !mayDiscard()) return
+                        setWidgetId(next.id)
+                        setDraft(draftFor(next))
+                      }}>
+                        {setup.widgets.map(w => <option key={w.id} value={w.id}>{w.label}{w.id === setup.activeId ? ' · valgt av kunden' : ''}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="vintraAdminConfirmRow">
+                    <input type="checkbox" checked={authorized} disabled={busy || !/^[\w-]{3,48}$/.test(instruction.caseId)}
+                      onChange={e => setAuthorized(e.target.checked)} />
+                    <span>Jeg har kontrollert at oppdraget er dokumentert og godkjent av en autorisert kontakt hos {selectedBusiness.name}.</span>
+                  </label>
+                  {setup.deleting ? <p>Slettingen ble avbrutt. Bekreft oppdraget og gjenta slettingen nederst på siden.</p> :
+                  <div className="vintraSupportActions">
+                    {widget.id && <>
+                      <a className="vintraAdminButton secondary" target="_blank" rel="noreferrer" href={'/widget-test/' + encodeURIComponent(widget.id)}>Test lagret chat ↗</a>
+                      <button className="vintraAdminButton secondary" type="button" onClick={() => void copyHelpLink(true)}>Kopier installasjonskode</button>
+                    </>}
+                    <button className="vintraAdminButton secondary" type="button" onClick={() => void copyHelpLink()}>Kopier lenke til passordbytte</button>
+                    <button className="vintraAdminButton secondary" type="button" disabled={busy} onClick={() => { if (mayDiscard()) setReloadSetup(n => n + 1) }}>Last inn på nytt</button>
+                  </div>}
+                </div>
+                {!setup.deleting && <>
                 <div className="vintraAdminSection">
                   <div className="vintraAdminSectionHeader">
                     <div>
-                      <h3>Business settings</h3>
-                      <p>Edit metadata, plan, and assistant settings.</p>
+                      <h3>Oppsett for {widget.label}</h3>
+                      <p>Navn, kontaktadresse og plan gjelder hele bedriften. Chatinnstillingene gjelder valgt chat.</p>
                     </div>
-                    <button type="button" className="vintraAdminButton primary" onClick={saveBusiness} disabled={busy}>
-                      <FiSave />
-                      Save
+                    <button type="button" className="vintraAdminButton primary" onClick={saveBusiness} disabled={busy || !canAct || !dirty}>
+                      <FiSave /> Lagre
                     </button>
                   </div>
-
                   <div className="vintraAdminFormGrid">
                     <label>
-                      <span>Name</span>
+                      <span>Bedriftsnavn</span>
                       <input
                         value={draft.name}
                         onChange={(event) => setDraft((prev) => (prev ? { ...prev, name: event.target.value } : prev))}
                       />
                     </label>
                     <label>
-                      <span>Email</span>
+                      <span>Kontaktadresse</span>
                       <input
                         value={draft.email}
                         onChange={(event) => setDraft((prev) => (prev ? { ...prev, email: event.target.value } : prev))}
@@ -892,6 +992,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     <label>
                       <span>Plan</span>
                       <select
+                        disabled={setup.billed}
                         value={draft.plan}
                         onChange={(event) => setDraft((prev) => (prev ? { ...prev, plan: event.target.value } : prev))}
                       >
@@ -903,7 +1004,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       </select>
                     </label>
                     <label className="vintraAdminToggle">
-                      <span>AI enabled</span>
+                      <span>Aktiver AI</span>
                       <input
                         type="checkbox"
                         checked={draft.assistantEnabled}
@@ -913,9 +1014,9 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       />
                     </label>
                     <label>
-                      <span>Model</span>
+                      <span>Språkmodell</span>
                       <small className="vintraAdminHint">
-                        Choose the Workers AI model for this business. Health checks are cached for up to five minutes.
+                        Velg hvilken Cloudflare-modell som skal svare i denne chatten.
                       </small>
                       <div className="vintraAdminModelPills">
                         {CLOUDFLARE_MODELS.map((model) => (
@@ -930,13 +1031,13 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                             }
                           >
                             {model.label}
-                            {model.value === DEFAULT_MODEL ? ' · Recommended' : ''}
+                            {model.value === DEFAULT_MODEL ? ' · Anbefalt' : ''}
                           </button>
                         ))}
                       </div>
                     </label>
                     <label className="vintraAdminToggle">
-                      <span>Force selected model only</span>
+                      <span>Bruk bare valgt modell</span>
                       <input
                         type="checkbox"
                         checked={draft.forceSelectedModelOnly}
@@ -948,11 +1049,10 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       />
                     </label>
                     <small className="vintraAdminHint">
-                      Turn this on to disable fallback completely and test one model at a time. Best starting point is
-                      usually <strong>{DEFAULT_MODEL}</strong>.
+                      Hvis modellen er utilgjengelig, vil chatten ikke prøve en annen modell.
                     </small>
                     <label className="vintraAdminFull">
-                      <span>System prompt</span>
+                      <span>Hovedinstruks</span>
                       <textarea
                         rows={4}
                         value={draft.systemPrompt}
@@ -961,8 +1061,21 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                         }
                       />
                     </label>
+                    {(Object.keys(factLabels) as Fact[]).map(key => (
+                      <label key={key}>
+                        <span>{factLabels[key]}</span>
+                        <textarea rows={3} maxLength={12000} value={draft.knowledgeBase[key]}
+                          onChange={e => setDraft({ ...draft, knowledgeBase: { ...draft.knowledgeBase, [key]: e.target.value } })} />
+                      </label>
+                    ))}
+                    {widget.assistant.setupCompleted === false && (
+                      <label className="vintraAdminToggle vintraAdminFull">
+                        <span>Fullfør førstegangsoppsettet for kunden når jeg lagrer</span>
+                        <input type="checkbox" checked={draft.setupCompleted} onChange={e => setDraft({ ...draft, setupCompleted: e.target.checked })} />
+                      </label>
+                    )}
                     <label className="vintraAdminFull">
-                      <span>Business context</span>
+                      <span>Om bedriften og tjenestene</span>
                       <textarea
                         rows={5}
                         value={draft.businessContext}
@@ -972,7 +1085,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       />
                     </label>
                     <label className="vintraAdminFull">
-                      <span>Restrictions</span>
+                      <span>Begrensninger</span>
                       <textarea
                         rows={3}
                         value={draft.restrictions}
@@ -982,7 +1095,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       />
                     </label>
                     <label className="vintraAdminFull">
-                      <span>Support trigger keywords</span>
+                      <span>Nøkkelord for kundestøtte, skilt med komma</span>
                       <input
                         value={draft.supportTriggerKeywords}
                         onChange={(event) =>
@@ -991,7 +1104,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                       />
                     </label>
                     <label className="vintraAdminFull">
-                      <span>Human handoff message</span>
+                      <span>Melding ved overføring til medarbeider</span>
                       <textarea
                         rows={3}
                         value={draft.handoffMessage}
@@ -1000,9 +1113,30 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                         }
                       />
                     </label>
+                    <label className="vintraAdminToggle">
+                      <span>Svar på kundens språk</span>
+                      <input type="checkbox" checked={draft.replyInUserLanguage} onChange={e => setDraft({ ...draft, replyInUserLanguage: e.target.checked })} />
+                    </label>
+                    <label className="vintraAdminToggle">
+                      <span>Vis foreslåtte spørsmål</span>
+                      <input type="checkbox" checked={draft.faqSuggestionsEnabled} onChange={e => setDraft({ ...draft, faqSuggestionsEnabled: e.target.checked })} />
+                    </label>
+                    <label className="vintraAdminFull">
+                      <span>Foreslåtte spørsmål, ett per linje</span>
+                      <textarea rows={3} value={draft.faqSuggestions} onChange={e => setDraft({ ...draft, faqSuggestions: e.target.value })} />
+                    </label>
+                    <label className="vintraAdminFull">
+                      <span>Ekstra instruksjoner</span>
+                      <textarea rows={3} value={draft.extraInstructions} onChange={e => setDraft({ ...draft, extraInstructions: e.target.value })} />
+                    </label>
+                    {dirty && <div className="vintraAdminFull vintraSupportActions">
+                      <button type="button" className="vintraAdminButton primary" onClick={saveBusiness} disabled={busy || !canAct}><FiSave /> Lagre endringer</button>
+                      <button type="button" className="vintraAdminButton secondary" onClick={() => setDraft(draftFor(widget))} disabled={busy}>Forkast</button>
+                      {!canAct && <span>Bekreft oppdraget under Kundehjelp før du lagrer.</span>}
+                    </div>}
                     {draft.plan !== selectedBusiness.plan ? (
                       <small className="vintraAdminHint vintraAdminFull">
-                        Saving will change this business from <strong>{selectedBusiness.plan}</strong> to{' '}
+                        Dette endrer bedriftens plan fra <strong>{selectedBusiness.plan}</strong> til{' '}
                         <strong>{draft.plan}</strong>.
                       </small>
                     ) : null}
@@ -1013,8 +1147,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                   <div className="vintraAdminSection">
                     <div className="vintraAdminSectionHeader">
                       <div>
-                        <h3>Users</h3>
-                        <p>Slett medlemskapet fra denne bedriften. Brukerens innloggingskonto beholdes.</p>
+                        <h3>Brukere</h3>
+                        <p>Ved siste medlemskap slettes også innloggingen. Delte kontoer beholder tilgang til andre bedrifter.</p>
                       </div>
                       <span>{selectedBusiness.userCount}</span>
                     </div>
@@ -1031,6 +1165,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                               <span>{user.status}</span>
                               <span>{formatDate(user.lastLogin)}</span>
                             </div>
+                            {user.id === selectedBusiness.ownerId || user.id === firebaseUser?.uid ?
+                              <small className="vintraAdminHint">{user.id === selectedBusiness.ownerId ? 'Eier · kan bare slettes med bedriften' : 'Din egen konto er beskyttet'}</small> : <>
                             <label className="vintraAdminConfirmRow">
                               <input
                                 type="checkbox"
@@ -1042,21 +1178,22 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                                   }))
                                 }
                               />
-                              <span>Jeg bekrefter at dette slettes permanent fra bedriftens database.</span>
+                              <span>Jeg bekrefter permanent sletting for denne brukeren.</span>
                             </label>
                             <button
                               type="button"
                               className="vintraAdminDangerLink"
                               onClick={() => removeUser(user.id)}
-                              disabled={busy || !confirmUserDelete[user.id]}
+                              disabled={busy || !canAct || !confirmUserDelete[user.id]}
                             >
                               <FiTrash2 />
-                              Slett medlemskap
+                              Slett bruker
                             </button>
+                            </>}
                           </article>
                         ))
                       ) : (
-                        <p>No users found.</p>
+                        <p>Ingen brukere.</p>
                       )}
                     </div>
                   </div>
@@ -1064,21 +1201,21 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                   <div className="vintraAdminSection">
                     <div className="vintraAdminSectionHeader">
                       <div>
-                        <h3>Categories</h3>
-                        <p>Add or remove support categories with confirmation.</p>
+                        <h3>Kategorier</h3>
+                        <p>Organiser henvendelser til kundestøtte.</p>
                       </div>
                       <span>{selectedBusiness.categories.length}</span>
                     </div>
 
                     <div className="vintraAdminInlineAdd">
                       <input
-                        placeholder="New category"
+                        placeholder="Ny kategori"
                         value={newCategoryName}
                         onChange={(event) => setNewCategoryName(event.target.value)}
                       />
-                      <button type="button" className="vintraAdminButton secondary" onClick={addCategory} disabled={busy}>
+                      <button type="button" className="vintraAdminButton secondary" onClick={addCategory} disabled={busy || !canAct}>
                         <FiPlus />
-                        Add
+                        Legg til
                       </button>
                     </div>
 
@@ -1101,33 +1238,34 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                                   }))
                                 }
                               />
-                              <span>Confirm removal</span>
+                              <span>Bekreft sletting</span>
                             </label>
                             <button
                               type="button"
                               className="vintraAdminDangerLink"
                               onClick={() => removeCategory(category.id)}
-                              disabled={busy || !confirmCategoryDelete[category.id]}
+                              disabled={busy || !canAct || !confirmCategoryDelete[category.id]}
                             >
                               <FiTrash2 />
-                              Remove
+                              Slett
                             </button>
                           </article>
                         ))
                       ) : (
-                        <p>No categories yet.</p>
+                        <p>Ingen kategorier ennå.</p>
                       )}
                     </div>
                   </div>
                 </div>
 
+                </>}
                 <div className="vintraAdminSection">
                   <div className="vintraAdminSectionHeader">
                     <div>
                       <h3>Slett bedrift</h3>
-                      <p>Dette sletter bedriften og alle tilhørende data fra databasen, inkludert medlemmer, widgets, samtaler, AI-logger, tilbakemeldinger og oppgaver.</p>
+                      <p>Sletter bedriften, chatter, vedlegg, logger, oppgaver og kontoer som bare tilhører denne bedriften. Delte kontoer og Vintra-administratorer beholdes. Avslutt eventuelle abonnementer først.</p>
                     </div>
-                    <span className="vintraAdminStatus status-offline">Danger zone</span>
+                    <span className="vintraAdminStatus status-offline">Permanent sletting</span>
                   </div>
                   <label className="vintraAdminConfirmRow">
                     <input
@@ -1141,44 +1279,19 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     type="button"
                     className="vintraAdminButton danger"
                     onClick={() => void deleteBusiness()}
-                    disabled={busy || !confirmBusinessDelete}
+                    disabled={busy || !canAct || !confirmBusinessDelete}
                   >
                     <FiTrash2 />
-                    Delete business
+                    Slett bedrift
                   </button>
                 </div>
 
-                <div className="vintraAdminSection">
-                  <div className="vintraAdminSectionHeader">
-                    <div>
-                      <h3>Recent chats</h3>
-                      <p>Latest conversation snapshot for this business.</p>
-                    </div>
-                    <span>{selectedBusiness.chatCount}</span>
-                  </div>
-                  <div className="vintraAdminScrollList">
-                    {selectedBusiness.latestChat ? (
-                      <article className="vintraAdminListCard">
-                        <div>
-                          <strong>{selectedBusiness.latestChat.id}</strong>
-                          <span>{selectedBusiness.latestChat.preview}</span>
-                        </div>
-                        <div className="vintraAdminRowMeta">
-                          <span>{selectedBusiness.latestChat.status}</span>
-                          <span>{formatDate(selectedBusiness.latestChat.updatedAt)}</span>
-                        </div>
-                      </article>
-                    ) : (
-                      <p>No chats logged yet.</p>
-                    )}
-                  </div>
-                </div>
               </>
             ) : (
               <div className="vintraAdminEmpty">
                 <FiBarChart2 />
-                <h3>No business selected</h3>
-                <p>Pick a business from the left side to inspect users, categories, plan, and AI settings.</p>
+                <h3>{error || (currentId ? 'Henter oppsett …' : 'Velg en bedrift')}</h3>
+                {error && <button type="button" className="vintraAdminButton secondary" onClick={() => { setError(''); setReloadSetup(n => n + 1) }}>Prøv på nytt</button>}
               </div>
             )}
           </section>
@@ -1372,8 +1485,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         </section>
       ) : null}
 
-      {error ? <div className="vintraAdminBanner error">{error}</div> : null}
-      {statusMessage ? <div className="vintraAdminBanner success">{statusMessage}</div> : null}
+      {error ? <div role="alert" className="vintraAdminBanner error">{error}</div> : null}
+      {statusMessage ? <div role="status" className="vintraAdminBanner success">{statusMessage}</div> : null}
     </main>
   )
 }

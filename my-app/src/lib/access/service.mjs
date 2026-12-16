@@ -12,7 +12,7 @@ const id = value => {
   return value;
 };
 export function accessRole(business, member, uid) {
-  if (!business || typeof uid !== 'string' || !uid || member?.status === 'disabled') return null;
+  if (!business || business.deletionPending || typeof uid !== 'string' || !uid || member?.status === 'disabled') return null;
   if (business.ownerId === uid) return 'owner';
   // The owner occupies the sole Free seat, even if a payment webhook is delayed.
   if (effectivePlan(business) === 'free') return null;
@@ -115,6 +115,8 @@ export function createAccessService(db, { teamLimit = (_plan) => 1 } = {}) {
       const member = await tx.get(members.doc(auth.uid));
       const team = await tx.get(members);
       const invite = snap.data();
+      if (b.data()?.deletionPending || (await tx.get(db.collection('_accountDeletions').doc(auth.uid))).exists)
+        fail('permission-denied', 'Deletion in progress.')
       if (!b.exists || !invite) fail('not-found', 'Invitation not found.');
       if (!invitationMatches(invite, auth.token)) fail('permission-denied', 'This invitation belongs to another account.');
       // Retrying an already committed acceptance is safe, but never restores revoked access.

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
+import { audit, checkInstruction, checkId, OperationError } from '@/lib/vintra-operations.mjs'
 import { adminDb } from '@/lib/firebase-admin'
 import { requireVintraAdmin, VintraAdminAuthError } from '@/lib/vintra-admin.server'
 
@@ -15,9 +16,11 @@ export async function POST(
   { params }: { params: Promise<{ businessId: string }> }
 ) {
   try {
-    await requireVintraAdmin(req)
+    const actor = await requireVintraAdmin(req)
     const { businessId } = await params
     const body = await req.json()
+    checkId(businessId)
+    checkInstruction(body)
     const name = String(body.name || '').trim()
 
     if (!name) {
@@ -31,6 +34,7 @@ export async function POST(
       return NextResponse.json({ error: 'Business not found' }, { status: 404 })
     }
 
+    if (snap.data()?.deletionPending) throw new OperationError(409, 'Sletting pågår.')
     const current = Array.isArray(snap.data()?.supportTaskCategories)
       ? snap.data()?.supportTaskCategories
       : []
@@ -46,10 +50,13 @@ export async function POST(
       },
     ]
 
-    await businessRef.update({
+    const batch = adminDb.batch()
+    batch.update(businessRef, {
       supportTaskCategories: nextCategories,
       updatedAt: FieldValue.serverTimestamp(),
-    })
+    }, { lastUpdateTime: snap.updateTime })
+    audit(batch, businessRef, actor, body, 'category.created')
+    await batch.commit()
 
     return NextResponse.json({
       success: true,
@@ -60,7 +67,7 @@ export async function POST(
       })),
     })
   } catch (error) {
-    if (error instanceof VintraAdminAuthError) {
+    if (error instanceof VintraAdminAuthError || error instanceof OperationError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
 
@@ -74,9 +81,11 @@ export async function DELETE(
   { params }: { params: Promise<{ businessId: string }> }
 ) {
   try {
-    await requireVintraAdmin(req)
+    const actor = await requireVintraAdmin(req)
     const { businessId } = await params
     const body = await req.json()
+    checkId(businessId)
+    checkInstruction(body)
     const categoryId = String(body.categoryId || '').trim()
 
     if (!categoryId) {
@@ -93,20 +102,24 @@ export async function DELETE(
       return NextResponse.json({ error: 'Business not found' }, { status: 404 })
     }
 
+    if (snap.data()?.deletionPending) throw new OperationError(409, 'Sletting pågår.')
     const current = Array.isArray(snap.data()?.supportTaskCategories)
       ? snap.data()?.supportTaskCategories
       : []
 
     const nextCategories = current.filter((category: any) => String(category.id || '') !== categoryId)
 
-    await businessRef.update({
+    const batch = adminDb.batch()
+    batch.update(businessRef, {
       supportTaskCategories: nextCategories,
       updatedAt: FieldValue.serverTimestamp(),
-    })
+    }, { lastUpdateTime: snap.updateTime })
+    audit(batch, businessRef, actor, body, 'category.deleted')
+    await batch.commit()
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    if (error instanceof VintraAdminAuthError) {
+    if (error instanceof VintraAdminAuthError || error instanceof OperationError) {
       return NextResponse.json({ error: error.message }, { status: error.status })
     }
 

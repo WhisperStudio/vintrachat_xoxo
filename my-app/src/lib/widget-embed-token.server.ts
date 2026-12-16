@@ -37,6 +37,8 @@ export async function getOrCreateWidgetEmbedSecret(businessId: string) {
   return adminDb.runTransaction(async tx => {
     const snap = await tx.get(ref)
     if (typeof snap.data()?.secret === 'string') return snap.data()!.secret as string
+    const parent = await tx.get(adminDb.collection('businesses').doc(businessId))
+    if (!parent.exists || parent.data()?.deletionPending) throw new Error('Business unavailable')
     const secret = crypto.randomBytes(32).toString('hex')
     tx.create(ref, { secret, createdAt: new Date() })
     return secret

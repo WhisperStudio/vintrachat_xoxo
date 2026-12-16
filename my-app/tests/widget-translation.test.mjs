@@ -30,7 +30,7 @@ function fixture(options = {}) {
       if (name === '@/lib/widget-embed-token.server') return { authorizeWidgetRequest: async () => ({ allowed: !options.denied, reason: 'Denied' }) }
       if (name === '@/lib/verified-auth.server') return { verifyActiveUserToken: async () => ({ uid: 'preview-owner' }) }
       if (name === '@/lib/server-rate-limit') return { consumeServerRateLimit: async () => { limited++; return { allowed: !options.limited } } }
-      if (name === '@/lib/firebase-admin') return { adminDb: { collection: () => ({ doc: key => ({ get: async () => ({ exists: cache.has(key), data: () => cache.get(key) }), set: async value => { if (options.cacheWriteFails) throw Error('offline'); cache.set(key, value) } }) }) } }
+      if (name === '@/lib/firebase-admin') return { adminDb: { runTransaction: async callback => callback({ get: async () => ({ exists: true, data: () => ({}) }), set: (ref, data) => ref.set(data) }), collection: () => ({ doc: key => ({ get: async () => ({ exists: cache.has(key), data: () => cache.get(key) }), set: value => { if (options.cacheWriteFails) throw Error('offline'); cache.set(key, value) } }) }) } }
       if (name === '@/lib/widget-localization') return localization
       if (name === '@/lib/widget-ui-copy') return uiCopy
       if (name === '@/lib/widget-builtin-translations.mjs') return { getBuiltinWidgetTranslations }

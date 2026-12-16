@@ -90,7 +90,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Translation is not configured', code: 'translation_not_configured' }, { status: 503, headers })
     }
     if (JSON.stringify(strings).length > 65000) return NextResponse.json({ error: 'Too much copy' }, { status: 413, headers })
-    const key = createHash('sha256').update(JSON.stringify(['v2', language, strings])).digest('hex')
+    const scope = body.widgetKey ? { businessId: rateKey } : { userId: rateKey }
+    const key = createHash('sha256').update(JSON.stringify(['v3', scope, language, strings])).digest('hex')
     const ref = adminDb.collection('_widget_translations').doc(key)
     const cached = await ref.get()
     if (cached.exists && Array.isArray(cached.data()?.entries)) return NextResponse.json({ translations: Object.fromEntries(cached.data()!.entries.map((entry: { source: string; target: string }) => [entry.source, entry.target])) }, { headers })
@@ -101,7 +102,13 @@ export async function POST(req: NextRequest) {
         const translated = await translateCopy(strings, language)
         const translations = Object.fromEntries(strings.map((text, index) => [text, translated[index]])) as Record<string, string>
         // Store source strings as values: Firestore field names have a much smaller byte limit.
-        await ref.set({ entries: strings.map(text => ({ source: text, target: translations[text] })), createdAt: new Date() }).catch(() => {
+        await adminDb.runTransaction(async tx => {
+          if (body.widgetKey) {
+            const business = await tx.get(adminDb.collection('businesses').doc(rateKey))
+            if (!business.exists || business.data()?.deletionPending) return
+          } else if ((await tx.get(adminDb.collection('_accountDeletions').doc(rateKey))).exists) return
+          tx.set(ref, { ...scope, entries: strings.map(text => ({ source: text, target: translations[text] })), createdAt: new Date() })
+        }).catch(() => {
           console.warn('[widget-translation] Could not cache completed translation')
         })
         return translations

@@ -26,14 +26,14 @@ async function getStaffContext(req: NextRequest, businessId: string) {
     businessRef.get(),
     businessRef.collection('users').doc(decoded.uid).get(),
   ])
-  if (!businessSnap.exists) return null
+  if (!businessSnap.exists || businessSnap.data()?.deletionPending) return null
 
   const business = businessSnap.data() || {}
   const user = userSnap.data() || {}
   const owner = business.ownerId === decoded.uid && (!userSnap.exists || user.status !== 'disabled')
   const staff = userSnap.exists && user.status === 'active' && ['admin', 'manager', 'support'].includes(String(user.role || '').toLowerCase())
   if (!owner && !staff) return null
-  return { businessRef, userRef: businessRef.collection('users').doc(decoded.uid), user }
+  return { businessRef, version: userSnap.updateTime, userRef: businessRef.collection('users').doc(decoded.uid), user }
 }
 
 export async function GET(req: NextRequest) {
@@ -56,12 +56,15 @@ export async function POST(req: NextRequest) {
     const context = await getStaffContext(req, businessId)
     if (!context) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-    await context.userRef.set({
-      supportPresence: {
-        available,
-        lastSeenAt: FieldValue.serverTimestamp(),
-      },
-    }, { merge: true })
+    await adminDb.runTransaction(async tx => {
+      const business = await tx.get(context.businessRef)
+      if (!business.exists || business.data()?.deletionPending) throw new Error('Business unavailable')
+      const presence = {
+        supportPresence: { available, lastSeenAt: FieldValue.serverTimestamp() },
+      }
+      if (context.version) tx.update(context.userRef, presence, { lastUpdateTime: context.version })
+      else tx.create(context.userRef, presence)
+    })
     return NextResponse.json({ success: true, available })
   } catch (error) {
     console.error('Support presence POST error:', error)
