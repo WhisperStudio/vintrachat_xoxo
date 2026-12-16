@@ -7,24 +7,27 @@ import ThemePreferenceSync from '@/components/ThemePreferenceSync'
 import { absoluteUrl, siteConfig } from '@/lib/site-config'
 import StyledComponentsRegistry from '@/lib/styled-components-registry'
 
+const homeTitle = `${siteConfig.name} – ${siteConfig.tagline}`
+
 export const metadata: Metadata = {
-  metadataBase: new URL(siteConfig.url),
+  metadataBase: new URL(siteConfig.publicUrl),
   icons: {
     icon: '/image/logo.png',
     shortcut: '/image/logo.png',
     apple: '/image/logo.png',
   },
   title: {
-    default: `${siteConfig.tagline} | Vintra`,
-    template: '%s | Vintra',
+    default: homeTitle,
+    template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  publisher: siteConfig.legalName,
-  creator: siteConfig.legalName,
+  publisher: siteConfig.name,
+  creator: siteConfig.name,
   category: 'technology',
   referrer: 'origin-when-cross-origin',
   keywords: [
+    siteConfig.name,
     'Vintra',
     'Vintra Studio',
     'Vintra chatbot',
@@ -36,9 +39,9 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: siteConfig.locale,
-    url: siteConfig.url,
+    url: siteConfig.publicUrl,
     siteName: siteConfig.name,
-    title: `${siteConfig.tagline} | Vintra`,
+    title: homeTitle,
     description: siteConfig.description,
     images: [
       {
@@ -51,7 +54,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: `${siteConfig.tagline} | Vintra`,
+    title: homeTitle,
     description: siteConfig.description,
     images: [absoluteUrl('/opengraph-image')],
   },

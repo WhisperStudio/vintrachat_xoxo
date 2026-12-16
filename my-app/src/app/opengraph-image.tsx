@@ -83,7 +83,7 @@ export default function OpenGraphImage() {
                 V
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <div style={{ fontSize: 42, fontWeight: 800 }}>Vintra</div>
+                <div style={{ fontSize: 42, fontWeight: 800 }}>{siteConfig.name}</div>
                 <div style={{ fontSize: 20, color: 'rgba(255,255,255,0.78)' }}>vintranordic.com</div>
               </div>
             </div>

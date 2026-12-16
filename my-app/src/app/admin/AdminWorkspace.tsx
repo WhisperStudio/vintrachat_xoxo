@@ -383,7 +383,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
         <div className="adminSidebarFollowScreen">
           <aside id="admin-navigation" className={`adminSidebar ${sidebarCollapsed ? 'adminSidebarCollapsed' : ''}`} ref={sidebarRef}>
             <div className="adminSidebarHeader">
-              <Link href="/landings/main" className="adminSidebarBrand" aria-label="Vintra Nordic">
+              <Link href="/" className="adminSidebarBrand" aria-label="Vintra Nordic">
                 <span className="adminBrandMark"><img src="/image/logo.png" width="36" height="36" alt="" aria-hidden="true" /></span>
                 <span className="adminSidebarBrandCopy"><strong>vintra<span>®</span></strong><small>NORDIC</small></span>
               </Link>
@@ -398,7 +398,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
               <span><strong>{business?.name || 'Vintra'}</strong><small>{no ? 'Din bedrift' : 'Your business'}</small></span>
             </button>
             <nav className="adminNavigation" aria-label={text.sidebar.title}>
-              <div className="adminSidebarGroup"><Link href="/landings/main" title={no ? 'Gå til hovedsiden' : 'Go to homepage'}><FiArrowLeft aria-hidden="true" /><span>{no ? 'Gå til hovedsiden' : 'Go to homepage'}</span></Link></div>
+              <div className="adminSidebarGroup"><Link href="/" title={no ? 'Gå til hovedsiden' : 'Go to homepage'}><FiArrowLeft aria-hidden="true" /><span>{no ? 'Gå til hovedsiden' : 'Go to homepage'}</span></Link></div>
               <div className="adminSidebarGroup">
                 <div className="adminSidebarGroupLabel">{no ? 'Arbeidsområde' : 'Workspace'}</div>
                 {renderNavItem('overview', text.sidebar.overview)}

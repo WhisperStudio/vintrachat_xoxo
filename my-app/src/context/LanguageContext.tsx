@@ -12,7 +12,7 @@ export const languageLabels: Record<Language, string> = {
 const STORAGE_KEY = 'vintra-language'
 
 function detectPreferredLanguage(): Language {
-  if (typeof window === 'undefined') return 'en'
+  if (typeof window === 'undefined') return 'no'
 
   const savedLanguage = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem('vintra-main-language')
   if (savedLanguage === 'no' || savedLanguage === 'en') return savedLanguage
@@ -35,7 +35,7 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null)
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('en')
+  const [language, setLanguageState] = useState<Language>('no')
   const [initialized, setInitialized] = useState(false)
 
   useEffect(() => {

@@ -13,8 +13,8 @@ import './story-contact.css'
 import './product-story.css'
 import './responsive-landing.css'
 
-const organizationId = `${siteConfig.url}/#organization`
-const websiteId = `${siteConfig.url}/#website`
+const organizationId = `${siteConfig.publicUrl}/#organization`
+const websiteId = `${siteConfig.publicUrl}/#website`
 const emailHref = `mailto:${siteConfig.contact.email}`
 const socialEmailHref = `mailto:${siteConfig.contact.socialEmail}`
 const phoneHref = siteConfig.contact.phone ? `tel:${siteConfig.contact.phone.replace(/\s+/g, '')}` : ''
@@ -24,9 +24,9 @@ const contactStructuredData = {
     {
       '@type': 'Organization',
       '@id': organizationId,
-      name: siteConfig.legalName,
+      name: siteConfig.name,
       alternateName: siteConfig.alternateName,
-      url: siteConfig.url,
+      url: siteConfig.publicUrl,
       logo: absoluteUrl('/image/logo.png'),
       email: siteConfig.contact.email,
       ...(siteConfig.contact.phone ? { telephone: siteConfig.contact.phone } : {}),
@@ -51,8 +51,9 @@ const contactStructuredData = {
     {
       '@type': 'WebSite',
       '@id': websiteId,
-      url: siteConfig.url,
+      url: siteConfig.publicUrl,
       name: siteConfig.name,
+      alternateName: siteConfig.alternateName,
       description: siteConfig.description,
       inLanguage: 'no',
       publisher: {
@@ -157,9 +158,9 @@ export default function MainLanding() {
           </section>
  <footer className="storyFooter">
    <svg className="storyFooterRidges" viewBox="0 0 1600 500" preserveAspectRatio="none" aria-hidden="true"><path className="footerRidgeBack" d="M0 270C180 220 300 245 470 195S760 155 945 205S1330 240 1600 180V500H0Z"/><path className="footerRidgeFront" d="M0 390C230 300 370 375 570 330S900 275 1090 330S1430 365 1600 310V500H0Z"/></svg>
-   <div className="storyFooterTop"><Link href="/landings/main" className="storyFooterBrand" aria-label="Vintra Nordic"><img src="/image/logo.png" width="56" height="56" alt=""/><span className="storyFooterWordmark">VINTRA<small>NORDIC DIGITALSTUDIO</small></span></Link><p>{no ? 'AI-chatboter for bedriften din.' : 'AI chatbots for your business.'}</p><a href="#story-hero-title" className="storyBackTop">{no ? 'Til toppen' : 'Back to top'} <LandingArrow direction="up"/></a></div>
+   <div className="storyFooterTop"><Link href="/" className="storyFooterBrand" aria-label="Vintra Nordic"><img src="/image/logo.png" width="56" height="56" alt=""/><span className="storyFooterWordmark">VINTRA<small>NORDIC DIGITALSTUDIO</small></span></Link><p>{no ? 'AI-chatboter for bedriften din.' : 'AI chatbots for your business.'}</p><a href="#story-hero-title" className="storyBackTop">{no ? 'Til toppen' : 'Back to top'} <LandingArrow direction="up"/></a></div>
    <div className="storyFooterGrid"><div><span className="storyEyebrow">{no ? 'LA OSS SNAKKE SAMMEN' : 'LET’S TALK'}</span><a href={emailHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiMail aria-hidden="true"/></span><span><small className="storyFooterContactLabel">{no ? 'Kundeservice' : 'Customer service'}</small>{siteConfig.contact.email}</span></a><a href={socialEmailHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiMail aria-hidden="true"/></span><span><small className="storyFooterContactLabel">{no ? 'Sosiale medier' : 'Social media'}</small>{siteConfig.contact.socialEmail}</span></a>{phoneHref && <a href={phoneHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiPhone aria-hidden="true"/></span><span>{siteConfig.contact.phoneDisplay}</span></a>}</div><nav aria-label={no ? 'Kom i gang' : 'Get started'}><strong>{no ? 'Kom i gang' : 'Get started'}</strong><Link href="/auth/signup">{no ? 'Opprett bruker' : 'Create account'}</Link><Link href="/auth/login">{no ? 'Logg inn' : 'Sign in'}</Link><Link href="/landings/auth/chatWidget">{text.heroChatbotCta}</Link><Link href="/priser">{text.pricingCta}</Link><Link href="/landings/guest/websites">{no ? 'Nettsider' : 'Websites'}</Link></nav><nav aria-label={no ? 'Informasjon' : 'Information'}><strong>{no ? 'Informasjon' : 'Information'}</strong><a href="#contact">{no ? 'Kontakt oss' : 'Contact us'}</a><Link href="/policy">{no ? 'Personvern' : 'Privacy'}</Link><Link href="/cookies">Cookies</Link><Link href="/terms">{no ? 'Vilkår' : 'Terms'}</Link></nav></div>
-   <div className="storyFooterBottom"><span>© {new Date().getFullYear()} Vintra</span><span>{no ? 'Enkeltmannsforetak under Polyscope Secker.' : 'Sole proprietorship under Polyscope Secker.'}</span></div>
+   <div className="storyFooterBottom"><span>© {new Date().getFullYear()} {siteConfig.name}</span><span>{no ? 'Enkeltmannsforetak under Polyscope Secker.' : 'Sole proprietorship under Polyscope Secker.'}</span></div>
  </footer>
 
  </main></>

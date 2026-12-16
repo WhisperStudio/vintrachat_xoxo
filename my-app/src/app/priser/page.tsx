@@ -1,13 +1,14 @@
+import { pageMetadata } from '@/lib/page-metadata'
 import LoadingAnimation from '@/components/LoadingAnimation'
-import type { Metadata } from 'next'
 import { Suspense } from 'react'
 import PricingClient from './PricingClient'
 import { PLANS } from '@/lib/billing/catalog.mjs'
 
-export const metadata: Metadata = {
-  title: 'Priser og abonnement | Vintra Chat',
-  description: 'Start gratis med Vintra Chat. Velg Pro fra 299 kr eller Enterprise fra 999 kr per måned. Se priser, funksjoner og bruksgrenser.',
-}
+export const metadata = pageMetadata(
+  '/priser',
+  'Priser og abonnement',
+  'Start gratis med Vintra Chat. Velg Pro fra 299 kr eller Enterprise fra 999 kr per måned. Se priser, funksjoner og bruksgrenser.',
+)
 export default function PricingPage() {
   const testMode = !/^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY || '')
   const configured = Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PORTAL_CONFIGURATION_ID)

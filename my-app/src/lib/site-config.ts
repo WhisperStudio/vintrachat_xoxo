@@ -1,4 +1,4 @@
-const DEFAULT_SITE_URL = 'https://vintranordic.com'
+const DEFAULT_SITE_URL = 'https://www.vintranordic.com'
 const DEFAULT_CONTACT_EMAIL = 'support@vintranordic.com'
 const SOCIAL_CONTACT_EMAIL = 'hello@vintranordic.com'
 const DEFAULT_CONTACT_PHONE = '41761252'
@@ -17,11 +17,10 @@ function normalizeSiteUrl(value?: string | null) {
 }
 
 export const siteConfig = {
-  name: 'Vintra',
-  legalName: 'Vintra',
-  alternateName: 'Vintra Studio',
+  name: 'Vintra Nordic',
+  alternateName: 'Vintra',
   description:
-    'Vi lager AI-chatboter som svarer på spørsmål om priser, tjenester og åpningstider. Legg chatboten på nettsiden du har, og ta over samtalen når det trengs.',
+    'Vintra Nordic lager AI-chatboter som svarer på spørsmål om priser, tjenester og åpningstider. Ta over samtalen selv når kunden trenger mer hjelp.',
   tagline: 'AI-chatboter for bedriften din',
   url: normalizeSiteUrl(process.env.NEXT_PUBLIC_APP_URL),
   // Public company address must not inherit a preview or application host.
@@ -39,7 +38,7 @@ export const siteConfig = {
 } as const
 
 export function absoluteUrl(path = '/') {
-  return new URL(path, siteConfig.url).toString()
+  return new URL(path, siteConfig.publicUrl).toString()
 }
 
 function normalizePhone(value?: string | null) {

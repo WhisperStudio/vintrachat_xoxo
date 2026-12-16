@@ -23,7 +23,7 @@ export const languageLabels: Record<VintraLanguage, string> = {
 export const languageOptions: VintraLanguage[] = ['no', 'en']
 
 export function detectPreferredLanguage(): VintraLanguage {
-  if (typeof window === 'undefined') return 'en'
+  if (typeof window === 'undefined') return 'no'
 
   const savedLanguage =
     window.localStorage.getItem(VINTRA_LANGUAGE_STORAGE_KEY) ||
@@ -58,7 +58,7 @@ export function setStoredLanguage(nextLanguage: VintraLanguage) {
 }
 
 export function useVintraLanguage() {
-  const [language, setLanguageState] = useState<VintraLanguage>('en')
+  const [language, setLanguageState] = useState<VintraLanguage>('no')
 
   useEffect(() => {
     setLanguageState(detectPreferredLanguage())

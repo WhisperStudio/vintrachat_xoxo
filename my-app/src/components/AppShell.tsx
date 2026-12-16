@@ -28,7 +28,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               if (firebaseUser) void refreshCurrentUser()
               else window.location.reload()
             }}>Prøv igjen</button>
-            <p><Link href="/landings/main">Gå til hovedsiden</Link></p>
+            <p><Link href="/">Gå til hovedsiden</Link></p>
             {firebaseUser && <button type="button" onClick={() => void logout().catch(() => setLogoutError('Kunne ikke logge ut. Prøv igjen.'))}>Logg ut</button>}
             {logoutError && <p role="alert">{logoutError}</p>}
           </section>

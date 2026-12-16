@@ -14,6 +14,9 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: projectRoot,
   },
+  async redirects() {
+    return [{ source: '/landings/main', destination: '/', permanent: true }]
+  },
   async rewrites() {
     return [
       {

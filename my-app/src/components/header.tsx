@@ -933,7 +933,7 @@ export default function Header() {
 
   const handleLogout = async () => {
     await logout()
-    router.push('/landings/main')
+    router.push('/')
   }
 
   const navItems = useMemo<NavItem[]>(() => {
@@ -995,7 +995,7 @@ export default function Header() {
         <HeaderInner>
           <LeftSide>
             {!isAdminRoute ? (
-              <Brand href="/landings/main" aria-label={text.brandAria}>
+              <Brand href="/" aria-label={text.brandAria}>
                 <BrandIcon src="/image/logo.png" alt="" aria-hidden="true" />
                 <BrandText>
                   <BrandTitle>VINTRA</BrandTitle>
