@@ -97,6 +97,7 @@
 }
 .meta {
   margin-top: 22px;
+  flex-wrap: wrap;
   color: var(--brand-secondary);
   gap: 18px;
   font-size: 14px;
@@ -203,6 +204,17 @@
 .article li + li { margin-top: 8px; }
 .article li::marker { color: var(--brand-teal); font-size: .85em; }
 
+.reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--brand-teal);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.reference:hover { text-decoration: underline; }
 .contact {
   display: grid;
   gap: 10px;
@@ -265,6 +277,11 @@
   .body { padding-top: 22px; gap: 32px; }
   .footer { font-size: 14px; gap: 12px; }
   .contact { padding: 18px; }
+}
+
+@media (max-width: 360px) {
+  .meta { gap: 8px; }
+  .meta span svg, .meta button::before { display: none; }
 }
 
 @media print {

@@ -48,6 +48,7 @@ const content: Record<VintraLanguage, { lead: string; sections: LegalSection[] }
         title: 'Lagring og leverandører',
         body: 'Vi bruker Firebase Authentication til innlogging og Firestore til lagring. Cloudflare Workers AI behandler forespørsler til AI-funksjonene våre.',
         bullets: [
+          'Vi bruker Google Analytics til å se hvordan besøkende bruker nettstedet. Du finner mer informasjon om lagring i nettleseren på siden om cookies.',
           'Vi kan bruke underleverandører til drift av nettstedet, lagring, kundestøtte og teknisk vedlikehold.',
           'Den konkrete regionen og leverandøren kan variere etter valgt løsning og avtale.',
         ],
@@ -134,6 +135,7 @@ const content: Record<VintraLanguage, { lead: string; sections: LegalSection[] }
         title: 'Storage and providers',
         body: 'We use Firebase Authentication for sign-in and Firestore for storage. Cloudflare Workers AI processes requests for our AI features.',
         bullets: [
+          'We use Google Analytics to understand how visitors use the site. See our cookies page for details about browser storage.',
           'Sub-processors may be used for hosting, storage, support, and technical maintenance.',
           'The specific region and provider can vary by setup and agreement.',
         ],

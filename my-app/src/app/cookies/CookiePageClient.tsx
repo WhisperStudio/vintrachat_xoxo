@@ -28,7 +28,7 @@ const content: Record<VintraLanguage, { lead: string; sections: LegalSection[] }
         body: 'Informasjonskapsler (cookies) og lokal lagring er to måter å lagre informasjon i nettleseren på.',
         bullets: [
           'Funksjonell lagring hjelper nettstedet og chatten med å huske innstillinger og holde oversikt over en samtale.',
-          'Vintra bruker som standard ikke informasjonskapsler til annonsering eller analyse på dette nettstedet.',
+          'Vi bruker Google Analytics for å forstå hvordan besøkende bruker nettstedet. Informasjonskapselen _ga skiller besøkende fra hverandre. _ga_130FHQ5Y4E holder oversikt over besøksøkten.',
         ],
       },
       {
@@ -72,7 +72,7 @@ const content: Record<VintraLanguage, { lead: string; sections: LegalSection[] }
         body: 'Cookies and local storage are two ways to save information in your browser.',
         bullets: [
           'Functional storage helps the website and chat remember your settings and keep track of a conversation.',
-          'Vintra does not use advertising or analytics cookies on this site by default.',
+          'We use Google Analytics to understand how visitors use the site. The _ga cookie distinguishes visitors. The _ga_130FHQ5Y4E cookie keeps track of the current session.',
         ],
       },
       {

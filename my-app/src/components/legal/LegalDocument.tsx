@@ -69,7 +69,7 @@ export default function LegalDocument({ language, documentType, lead, sections }
           <h1>{title}</h1>
           <p>{lead}</p>
           <div className={styles.meta}>
-            <span><FiCalendar />{no ? 'Sist oppdatert' : 'Last updated'} <time dateTime="2026-07-01">{no ? '1. juli 2026' : '1 July 2026'}</time></span>
+            <span><FiCalendar />{no ? 'Sist oppdatert' : 'Last updated'} <time dateTime="2026-12-16">{no ? '16. desember 2026' : '16 December 2026'}</time></span>
             <button type="button" onClick={() => window.print()}><FiPrinter />{no ? 'Skriv ut' : 'Print'}</button>
           </div>
         </div>
@@ -94,6 +94,16 @@ export default function LegalDocument({ language, documentType, lead, sections }
               </h2>
               <p>{body}</p>
               {bullets && <ul>{bullets.map(item => <li key={item}>{item}</li>)}</ul>}
+              {id === 'providers' && (
+                <Link className={styles.reference} href="/cookies">
+                  {no ? 'Les om cookies' : 'Read about cookies'} <FiArrowUpRight />
+                </Link>
+              )}
+              {id === 'categories' && (
+                <a className={styles.reference} href={`https://support.google.com/analytics/answer/11397207?hl=${no ? 'no' : 'en'}`}>
+                  {no ? 'Slik bruker Google Analytics cookies' : 'How Google Analytics uses cookies'} <FiArrowUpRight />
+                </a>
+              )}
               {id === 'contact' && (
                 <address className={styles.contact}>
                   <a href={`mailto:${siteConfig.contact.email}`}><FiMail />{siteConfig.contact.email}</a>
