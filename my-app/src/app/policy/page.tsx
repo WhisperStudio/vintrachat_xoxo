@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import PolicyPageClient from './PolicyPageClient'
 
 export const metadata: Metadata = {
-  title: 'Policy',
-  description: 'Guidelines for use of Vintra websites, AI chat solutions, support, and data processing.',
+  title: 'Personvern',
+  description: 'Slik behandler Vintra personopplysninger på nettstedet, i chatten og ved kundestøtte.',
   alternates: {
     canonical: '/policy',
   },

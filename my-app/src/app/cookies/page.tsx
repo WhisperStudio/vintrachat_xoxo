@@ -4,13 +4,13 @@ import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
   title: 'Cookies',
-  description: 'Information about browser storage and cookies used on the Vintra site.',
+  description: 'Se hva Vintra lagrer i nettleseren, hvorfor vi gjør det og hvordan du kan slette data.',
   alternates: {
     canonical: '/cookies',
   },
   openGraph: {
     title: 'Cookies',
-    description: 'Information about browser storage and cookies used on the Vintra site.',
+    description: 'Se hva Vintra lagrer i nettleseren, hvorfor vi gjør det og hvordan du kan slette data.',
     url: `${siteConfig.url}/cookies`,
   },
 }
