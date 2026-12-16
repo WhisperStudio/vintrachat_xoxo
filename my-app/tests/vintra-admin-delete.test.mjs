@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { deleteTarget, OperationError } from '../src/lib/vintra-operations.mjs'
-import { readSetup, saveSetup } from '../src/lib/vintra-support.mjs'
+import { readSetup, saveSetup, ownerAccess, previewSetup, changePlan } from '../src/lib/vintra-support.mjs'
 
 const actor = { uid: 'vintra' }
 const body = { confirm: true, authorized: true, caseId: 'V-201', target: 'One' }
@@ -34,7 +34,7 @@ test('both endpoints enforce server authorization before reading data', async ()
     return context.exports
   }
   const handler = load('lib/vintra-delete.server')
-  for (const path of ['route', 'users/[userId]/route']) {
+  for (const path of ['route', 'users/[userId]/route', 'preview/route']) {
     const route = load('app/api/vintra-admin/businesses/[businessId]/' + path, { '@/lib/vintra-delete.server': handler })
     for (const method of Object.values(route).filter(v => typeof v === 'function'))
       assert.equal((await method({}, { params: Promise.resolve({ businessId: 'one' }) })).status, 403)
@@ -139,14 +139,77 @@ test('Firestore cleanup and support', { skip: !process.env.FIRESTORE_EMULATOR_HO
     await erase()
     assert.equal(await record('businesses/one'), undefined)
   })
+  const owner = { uid: 'owner', email_verified: true }
+  const grant = (enabled, revision = '') => ownerAccess(db, owner, 'one', { enabled, revision })
+  await t.test('only the verified owner can grant access, revocation blocks reads, drafts and stale saves', async () => {
+    for (const uid of ['staff', 'other', 'vintra']) {
+      await assert.rejects(ownerAccess(db, { uid, email_verified: true }, 'one', { enabled: true, revision: '' }), { status: 403 })
+    }
+    await assert.rejects(ownerAccess(db, { uid: 'owner' }, 'one', { enabled: true, revision: '' }), { status: 403 })
+    assert.deepEqual((await readSetup(db, 'one', actor)).widgets, [])
+    const granted = await grant(true)
+    const view = await readSetup(db, 'one', actor)
+    const draft = { name: 'Fjord AS', widgetId: 'main', revision: view.widgets[0].revision, assistantConfig: { businessContext: 'Draft', welcome: 'Hei', contactEnabled: true } }
+    const test = await previewSetup(db, actor, 'one', draft)
+    assert.equal(test.name, 'Fjord AS')
+    assert.equal(test.assistant.businessContext, 'Draft')
+    assert.equal(test.assistant.startCard.text, 'Hei')
+    assert.equal(test.assistant.contactSharing.enabled, true)
+    assert.equal((await record('businesses/one')).chatAssistantConfig.businessContext, undefined)
+    assert.equal((await readSetup(db, 'two', actor)).allowed, false)
+    const revoked = await grant(false, granted.revision)
+    assert.deepEqual((await readSetup(db, 'one', actor)).widgets, [])
+    await assert.rejects(saveSetup(db, actor, 'one', { ...draft, ...body }), { status: 403 })
+    await assert.rejects(previewSetup(db, actor, 'one', draft), { status: 403 })
+    await assert.rejects(grant(true, granted.revision), { status: 409 })
+    await grant(true, revoked.revision)
+    await assert.rejects(saveSetup(db, actor, 'one', draft), { status: 409 })
+  })
+  await t.test('manual upgrades update team seats, limits and widgets without charging or reducing paid access', async () => {
+    await put('businesses/one/chatWidgets/main', { config: { plan: 'free' } })
+    const plan = async value => changePlan(db, actor, 'one', { plan: value, confirm: true, planRevision: (await readSetup(db, 'one', actor)).planRevision })
+    await assert.rejects(changePlan(db, actor, 'one', { plan: 'pro' }), { status: 400 })
+    await plan('pro')
+    assert.equal((await record('businesses/one/chatWidgets/main')).config.plan, 'pro')
+    assert.equal((await readSetup(db, 'one', actor)).plan, 'pro')
+    await plan('free')
+    assert.equal((await record('businesses/one/users/staff')).status, 'disabled')
+    await plan('business')
+    assert.equal((await record('businesses/one/users/staff')).status, 'active')
+    const billing = { subscriptionId: 'sub', status: 'active', plan: 'pro', currentPeriodEnd: Date.now() / 1000 + 600 }
+    await db.doc('businesses/one').update({ billing })
+    await assert.rejects(plan('free'), { status: 409 })
+    await plan('pro')
+    assert.equal((await record('businesses/one')).manualPlan, undefined)
+    await plan('business')
+    assert.equal((await readSetup(db, 'one', actor)).plan, 'business')
+    assert.deepEqual((await record('businesses/one')).billing, billing)
+    assert.equal(await record('billingAccounts/one'), undefined)
+  })
+  await t.test('first setup creates a usable widget when the account has none', async () => {
+    await put('businesses/one', { ownerId: 'owner', name: 'New' })
+    await grant(true)
+    const view = await readSetup(db, 'one', actor)
+    const first = { widgetId: '', revision: view.widgets[0].revision }
+    await assert.rejects(saveSetup(db, actor, 'one', { ...first, allowedDomains: ['*.example'] }), { status: 400 })
+    const result = await saveSetup(db, actor, 'one', { ...first, allowedDomains: ['https://www.fjord.example/'], assistantConfig: {
+      enabled: true, setupCompleted: true, businessContext: 'Studio', knowledgeBase: { pricing: '100' } } })
+    assert.ok(result.widgetId)
+    const saved = await readSetup(db, 'one', actor)
+    assert.equal(saved.activeId, result.widgetId)
+    assert.deepEqual(saved.widgets[0].allowedDomains, ['fjord.example'])
+    assert.equal(saved.widgets[0].assistant.setupCompleted, true)
+    assert.equal(saved.widgets[0].assistant.knowledgeBase.pricing, '100')
+  })
   await t.test('only selected widget changes, with conflict checks and a minimal audit', async () => {
     await put('businesses/one/chatWidgets/main', { assistantConfig: { enabled: false, custom: 7, setupCompleted: false, knowledgeBase: { manualNotes: 'Keep', uploadedDocuments: [{ text: 'Hidden' }] } } })
     await put('businesses/one/chatWidgets/other', { assistantConfig: { enabled: false } })
-    const view = await readSetup(db, 'one')
-    const input = { ...body, widgetId: 'main', revision: view.widgets.find(w => w.id === 'main').revision, assistantConfig: { enabled: true, businessContext: 'Private context', setupCompleted: true, knowledgeBase: { pricing: '100 kr' } } }
+    await grant(true)
+    const view = await readSetup(db, 'one', actor)
+    const input = { widgetId: 'main', revision: view.widgets.find(w => w.id === 'main').revision, assistantConfig: { enabled: true, businessContext: 'Private context', setupCompleted: true, knowledgeBase: { pricing: '100 kr' } } }
     assert.doesNotMatch(JSON.stringify(view), /Hidden|Keep/)
     await assert.rejects(saveSetup(db, actor, 'one', { ...input, assistantConfig: { setupCompleted: true } }), { status: 400 })
-    for (const patch of [{ assistantConfig: { knowledgeBase: { uploadedDocuments: [] } } }, { authorized: false }, { widgetId: 'other/id' }, { widgetId: 'absent' }, { assistantConfig: { ownerId: 'bad' } }])
+    for (const patch of [{ assistantConfig: { knowledgeBase: { uploadedDocuments: [] } } }, { plan: 'pro' }, { widgetId: 'other/id' }, { widgetId: 'absent' }, { assistantConfig: { ownerId: 'bad' } }])
       await assert.rejects(saveSetup(db, actor, 'one', { ...input, ...patch }), OperationError)
     await saveSetup(db, actor, 'one', input)
     await assert.rejects(saveSetup(db, actor, 'one', input), { status: 409 })
@@ -157,7 +220,7 @@ test('Firestore cleanup and support', { skip: !process.env.FIRESTORE_EMULATOR_HO
     assert.equal(config.setupCompleted, true)
     assert.equal((await record('businesses/one')).chatAssistantConfig.enabled, true)
     assert.equal((await record('businesses/one/chatWidgets/other')).assistantConfig.enabled, false)
-    const log = (await db.collection('businesses/one/_adminActions').get()).docs[0].data()
+    const log = (await db.collection('businesses/one/_adminActions').where('action', '==', 'setup.updated').get()).docs[0].data()
     assert.equal(log.actorId, actor.uid)
     assert.doesNotMatch(JSON.stringify(log), /Private context/)
   })

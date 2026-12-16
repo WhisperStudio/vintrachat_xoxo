@@ -814,6 +814,7 @@ export async function getBusinessInfo(
             updatedAt: category.updatedAt?.toDate?.() || new Date(),
           }))
         : [],
+      manualPlan: data.manualPlan,
       billing: data.billing,
       onboarding: data.onboarding
         ? {
@@ -854,6 +855,7 @@ export async function updateChatWidgetConfig(
     const plan = normalizeSubscriptionPlan(
       getEffectiveBusinessPlan(
           {
+            manualPlan: existingData.manualPlan,
             billing: existingData.billing,
             chatWidgetConfig: existingConfig as ChatWidgetConfig | undefined,
             chatWidgets: widgetSnap.exists()

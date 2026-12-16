@@ -20,6 +20,7 @@ export interface Business {
   chatWidgetConfig?: ChatWidgetConfig;
   chatWidgets?: ChatWidgetRecord[];
   chatAssistantConfig?: ChatAssistantConfig;
+  manualPlan?: 'pro' | 'business';
   billing?: {
     subscriptionId: string;
     status: string;

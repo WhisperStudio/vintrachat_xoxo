@@ -59,7 +59,7 @@ test('private server collections and arbitrary descendants deny every client, in
   }
 });
 test('anonymous, unverified, foreign and disabled accounts cannot read or mutate a business', async () => {
-  for (const c of [client(null), client('owner', false), client('outsider'), client('disabled')]) {
+  for (const c of [client(null), client('owner', false), client('outsider'), client('disabled'), client('super', true, { superAdmin: true })]) {
     await assertFails(getDoc(doc(c, 'businesses/b1')));
     await assertFails(getDocs(collection(c, 'businesses/b1/supportChats')));
     await assertFails(updateDoc(doc(c, 'businesses/b1'), { name: 'forged' }));
@@ -75,6 +75,8 @@ test('clients cannot self-enroll, grant roles, forge invitations, change ownersh
     await assertFails(setDoc(doc(c, 'businesses/b1/invitations/forged'), { ...invited, expiresAt: new Date(), createdAt: new Date() }));
     await assertFails(updateDoc(doc(c, 'businesses/b1/invitations/invite'), { status: 'accepted' }));
     await assertFails(updateDoc(doc(c, 'businesses/b1'), { billing: { plan: 'business', status: 'active' } }));
+    await assertFails(updateDoc(doc(c, 'businesses/b1'), { manualPlan: 'business' }));
+    await assertFails(updateDoc(doc(c, 'businesses/b1'), { vintraSupport: { enabled: true, ownerId: 'owner' } }));
     await assertFails(updateDoc(doc(c, 'businesses/b1'), { chatWidgetKey: 'forged' }));
     await assertFails(setDoc(doc(c, 'businesses/b1/chatWidgets/forged'), { widgetKey: 'forged', config: { plan: 'pro' } }));
     await assertFails(updateDoc(doc(c, 'businesses/b1'), { ownerId: `forged-${uid}` }));
@@ -99,6 +101,13 @@ test('owner widget edits work while protected settings stay immutable', async ()
   await assertSucceeds(updateDoc(doc(c, 'businesses/b1/chatWidgets/w'), { name: 'New name' }));
   await assertFails(updateDoc(doc(c, 'businesses/b1/chatWidgets/w'), { 'config.plan': 'enterprise' }));
   await assertFails(updateDoc(doc(client('staff'), 'businesses/b1/chatWidgets/w'), { name: 'No' }));
+});
+test('manual Pro keeps team access after Stripe cancellation until revoked', async () => {
+  const team = doc(client('staff'), 'businesses/b1');
+  await db.doc('businesses/b1').update({ billing: { subscriptionId: 'sub', status: 'canceled' }, manualPlan: 'pro' });
+  await assertSucceeds(getDoc(team));
+  await db.doc('businesses/b1').update({ manualPlan: null });
+  await assertFails(getDoc(team));
 });
 test('expired and free Stripe subscriptions revoke staff access but keep the owner able to manage billing', async () => {
   const billing = { subscriptionId: 'sub_test', status: 'active', plan: 'pro', currentPeriodEnd: Math.floor(Date.now() / 1000) + 3600 };

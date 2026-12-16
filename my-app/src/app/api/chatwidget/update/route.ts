@@ -230,6 +230,7 @@ export async function POST(req: NextRequest) {
     })
 
     widgetsSnap.docs.forEach((widgetDoc) => {
+      if (widgetDoc.id !== widgetKey) return
       batch.set(
         widgetDoc.ref,
         {

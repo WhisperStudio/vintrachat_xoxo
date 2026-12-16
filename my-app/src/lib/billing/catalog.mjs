@@ -8,6 +8,11 @@ export const paidPlan = plan => plan === 'pro' || plan === 'business';
 export const validCycle = cycle => cycle === 'monthly' || cycle === 'yearly';
 export const priceKey = (plan, cycle) => `vintra_${plan}_${cycle}_nok_v1`;
 export function effectivePlan(business, now = Date.now()) {
+  const base = basePlan(business, now);
+  const grant = business?.manualPlan;
+  return paidPlan(grant) && PLANS[grant].members > PLANS[base].members ? grant : base;
+}
+export function basePlan(business, now = Date.now()) {
   const billing = business?.billing;
   // Existing manually granted plans remain supported until the business uses Stripe.
   if (!billing?.subscriptionId) {

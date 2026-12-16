@@ -9,6 +9,8 @@ import { APP_THEME_EVENT, resolveAppThemePreference, writeAppThemePreference } f
 import { type SiteSeason, normalizeSiteSeason } from '@/lib/seasonal-theme'
 import '../admin/workspace-theme.css'
 import './page.css'
+import './customer-desk.css'
+import { PLANS } from '@/lib/billing/catalog.mjs'
 import { useRouter } from 'next/navigation'
 import {
   FiActivity,
@@ -16,7 +18,7 @@ import {
   FiDatabase,
   FiPlus,
   FiRefreshCcw,
-  FiSave,
+  FiArrowUp, FiCheck, FiCheckCircle, FiChevronRight, FiCode, FiCopy, FiCreditCard, FiLayers, FiLock, FiMessageCircle, FiSearch,
   FiShield,
   FiSlash,
   FiTool,
@@ -24,7 +26,7 @@ import {
   FiUsers,
 } from 'react-icons/fi'
 import { useAuth } from '@/context/AuthContext'
-import { isVintraAdminEmail } from '@/lib/vintra-admin'
+import { useVintraAccess } from '@/lib/use-vintra-access'
 
 type VintraUser = {
   id: string
@@ -56,6 +58,8 @@ type VintraCountryStat = {
 }
 
 type VintraBusiness = {
+  supportAllowed: boolean
+  deleting: boolean
   id: string
   name: string
   email: string
@@ -73,6 +77,9 @@ type VintraBusiness = {
   assistantConfig?: {
     enabled: boolean
     model: string
+    welcome?: string
+    humanSupportEnabled?: boolean
+    contactEnabled?: boolean
     setupCompleted?: boolean
     knowledgeBase?: Partial<Record<Fact, string>>
     systemPrompt?: string
@@ -140,7 +147,14 @@ type VintraSummary = {
 const factLabels = { offerings: 'Produkter og tjenester', pricing: 'Priser og betingelser', openingHours: 'Åpningstider', contactInfo: 'Offentlig kontaktinformasjon' }
 type Fact = keyof typeof factLabels
 
+const factPlaceholders = { offerings: 'Beskriv de viktigste tjenestene', pricing: 'Tjeneste, pris og hva som er inkludert', openingHours: 'Dager, klokkeslett og eventuelle unntak', contactInfo: 'E-post, telefon eller kontaktside' }
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() || 'V'
+
 type DraftState = {
+  domains: string
+  welcome: string
+  humanSupportEnabled: boolean
+  contactEnabled: boolean
   knowledgeBase: Record<Fact, string>
   setupCompleted: boolean
   name: string
@@ -165,14 +179,17 @@ type SetupWidget = Pick<DraftState, 'name' | 'email' | 'plan'> & {
   id: string
   label: string
   revision: string
+  allowedDomains?: string[]
   assistant: NonNullable<VintraBusiness['assistantConfig']>
 }
-type Setup = { businessId: string; activeId: string; widgets: SetupWidget[]; billed: boolean; deleting: boolean }
+type Setup = { businessId: string; activeId: string; widgets: SetupWidget[]; allowed: boolean; plan: string; paid: string; manual: string | null; planRevision: string; deleting: boolean }
 
 function draftFor(widget: SetupWidget): DraftState {
   const config = widget.assistant
   return {
-    setupCompleted: config.setupCompleted !== false,
+    domains: (widget.allowedDomains || []).join(', '),
+    welcome: config.welcome || '', contactEnabled: !!config.contactEnabled, humanSupportEnabled: !!config.humanSupportEnabled,
+    setupCompleted: config.setupCompleted !== false && !!widget.id,
     knowledgeBase: { offerings: '', pricing: '', openingHours: '', contactInfo: '', ...config.knowledgeBase },
     name: widget.name, email: widget.email, plan: widget.plan,
     assistantEnabled: config.enabled, assistantModel: config.model,
@@ -196,6 +213,7 @@ function changedSettings(widget: SetupWidget, draft: DraftState) {
       const facts = Object.entries(draft.knowledgeBase).filter(([key, value]) => value !== before.knowledgeBase[key as Fact])
       if (facts.length) assistantConfig.knowledgeBase = Object.fromEntries(facts)
     }
+    else if (field === 'domains') profile.allowedDomains = draft.domains.split(/[,\n]/).map(d => d.trim()).filter(Boolean)
     else if (field === 'name' || field === 'email' || field === 'plan') profile[field] = draft[field]
     else if (field === 'supportTriggerKeywords' || field === 'faqSuggestions')
       assistantConfig[field] = draft[field].split(field === 'faqSuggestions' ? '\n' : ',').map(s => s.trim()).filter(Boolean)
@@ -207,17 +225,17 @@ function changedSettings(widget: SetupWidget, draft: DraftState) {
 type VintraTab = 'errors' | 'overview' | 'businesses' | 'cloudflare' | 'database'
 
 const TAB_LABELS: Array<{ id: VintraTab; label: string; icon: ReactElement }> = [
+  { id: 'businesses', label: 'Kunder', icon: <FiUsers /> },
+  { id: 'overview', label: 'Oversikt', icon: <FiBarChart2 /> },
   { id: 'errors', label: 'Feilanalyse', icon: <FiActivity /> },
-  { id: 'overview', label: 'Overview', icon: <FiBarChart2 /> },
-  { id: 'businesses', label: 'Kundehjelp', icon: <FiDatabase /> },
-  { id: 'cloudflare', label: 'Cloudflare Workers AI', icon: <FiTool /> },
-  { id: 'database', label: 'Database', icon: <FiUsers /> },
+  { id: 'cloudflare', label: 'AI-status', icon: <FiTool /> },
+  { id: 'database', label: 'Database', icon: <FiDatabase /> },
 ]
 
 const PLAN_OPTIONS = [
-  { value: 'free', label: 'Free' },
+  { value: 'free', label: 'Gratis' },
   { value: 'pro', label: 'Pro' },
-  { value: 'business', label: 'Business' },
+  { value: 'business', label: 'Enterprise' },
 ]
 
 function formatDate(value?: string | null) {
@@ -377,6 +395,125 @@ function HealthTimeline({
   )
 }
 
+function TestChat({ request, businessId, widget, draft, dirty, onRevoked }: {
+  request: ReturnType<typeof useVintraFetch>
+  businessId: string
+  widget: SetupWidget
+  draft: DraftState
+  dirty: boolean
+  onRevoked: () => void
+}) {
+  const [input, setInput] = useState('')
+  const [history, setHistory] = useState<{ role: 'user' | 'assistant'; text: string }[]>([])
+  const [waiting, setWaiting] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const thread = useRef<HTMLDivElement>(null)
+  const current = useRef<AbortController | null>(null)
+  const useSaved = saved || !dirty
+  const shown = useSaved ? draftFor(widget) : draft
+  function reset() {
+    current.current?.abort()
+    setWaiting(false)
+    setHistory(items => items.length ? [] : items)
+    setError('')
+  }
+  // Never feed answers from the previous configuration into a new preview.
+  const previewDraft = useSaved ? null : draft
+  useEffect(() => { reset() }, [previewDraft])
+  useEffect(() => () => current.current?.abort(), [])
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
+  }, [history, waiting, error])
+  async function ask(question: string) {
+    const message = question.trim()
+    if (!message || waiting) return
+    const controller = new AbortController()
+    current.current = controller
+    setError('')
+    setInput('')
+    setWaiting(true)
+    setHistory([...history, { role: 'user', text: message }])
+    try {
+      const response = await request('/api/vintra-admin/businesses/' + encodeURIComponent(businessId) + '/preview', {
+        method: 'POST', signal: controller.signal, body: JSON.stringify({
+          ...changedSettings(widget, shown), history: history.slice(-8), message,
+        }),
+      })
+      const result = await response.json()
+      if (controller.signal.aborted) return
+      if (response.status === 403) { onRevoked(); return }
+      if (!response.ok || !result.reply) throw new Error(result.error || 'Kunne ikke teste boten.')
+      setHistory(items => [...items, { role: 'assistant', text: result.reply }])
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setHistory(history)
+        setInput(message)
+        setError(e instanceof Error ? e.message : 'Prøv igjen')
+      }
+    } finally {
+      if (!controller.signal.aborted) setWaiting(false)
+    }
+  }
+  const suggestions = shown.faqSuggestionsEnabled && shown.faqSuggestions.trim() ? shown.faqSuggestions.split('\n').filter(Boolean).slice(0, 3) :
+    ['Hva tilbyr dere?', 'Når har dere åpent?', 'Hva koster det?']
+  return <aside className="vdTest" aria-label="Testchat">
+    <header><span className="vdBot"><FiMessageCircle /></span>
+      <div><strong>Test boten</strong><small>{useSaved ? 'Lagret oppsett' : 'Utkast'} · {shown.name}</small></div>
+      <button type="button" aria-label="Ny testsamtale" title="Ny testsamtale" onClick={reset}><FiRefreshCcw /></button>
+    </header>
+    {dirty && <div className="vdModes">
+      <button aria-pressed={!saved} onClick={() => { reset(); setSaved(false) }}>Utkast</button>
+      <button aria-pressed={saved} onClick={() => { reset(); setSaved(true) }}>Lagret</button>
+    </div>}
+    <div ref={thread} className="vdThread" role="log" aria-live="polite">
+      {!shown.assistantEnabled && <small>AI er av på nettsiden. Her kan du fortsatt prøve svarene.</small>}
+      {!history.length && <>
+        <span className="vdBubble">{shown.welcome || 'Hei! Hva kan jeg hjelpe deg med?'}</span>
+        <div className="vdSuggestions">{suggestions.map((q, i) => <button key={i} onClick={() => void ask(q)}>{q}</button>)}</div>
+      </>}
+      {history.map((entry, i) => <span key={i} className={'vdBubble ' + entry.role}>{entry.text}</span>)}
+      {waiting && <span className="vdBubble">Skriver …</span>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+    <form onSubmit={e => { e.preventDefault(); void ask(input) }}>
+      <input aria-label="Testspørsmål" maxLength={2000} placeholder="Still et spørsmål …" value={input} disabled={waiting} onChange={e => setInput(e.target.value)} />
+      <button aria-label="Send testspørsmål" disabled={waiting || !input.trim()}><FiArrowUp /></button>
+    </form>
+    <small>Testen bruker ikke kundens kvote og havner ikke i innboksen.</small>
+  </aside>
+}
+
+function PlanEditor({ setup, name, busy, change }: { setup: Setup; name: string; busy: boolean; change: (plan: string) => void }) {
+  const [choice, setChoice] = useState(setup.plan)
+  const rank = (plan: string) => PLAN_OPTIONS.findIndex(item => item.value === plan)
+  const downgrade = rank(choice) < rank(setup.plan)
+  return <div className="vdPlan">
+    <h3>Tilgang for {name}</h3>
+    <p>Endre hvilke funksjoner kunden får. Ingen kort belastes, og Stripe-abonnementet fortsetter som før.</p>
+    <div className="vdPlans">
+      {PLAN_OPTIONS.map(item => {
+        const limit = PLANS[item.value as keyof typeof PLANS]
+        return <button key={item.value} aria-pressed={choice === item.value} disabled={busy || rank(item.value) < rank(setup.paid)}
+          onClick={() => setChoice(item.value)}>
+          <strong>{item.label}{choice === item.value && <FiCheck />}</strong>
+          <span>{limit.widgets} {limit.widgets === 1 ? 'bot' : 'boter'} · {limit.members} {limit.members === 1 ? 'bruker' : 'brukere'}</span>
+          <span>{limit.conversations} samtaler per dag</span>
+          <small>{item.value === setup.plan ? 'Aktiv nå' : item.value === setup.paid ? 'Grunnplan' : 'Manuell tilgang'}</small>
+        </button>
+      })}
+    </div>
+    {setup.paid !== 'free' && <p>Kunden betaler for {planLabel(setup.paid)}. Denne tilgangen kan bare reduseres via Stripe.</p>}
+    {setup.manual && <p>Manuell tilgang gjelder til den endres eller fjernes.</p>}
+    {downgrade && <p role="alert">Ekstra brukere og boter over den nye grensen mister tilgang. Ingen data slettes.</p>}
+    <button className="vdPrimary" disabled={busy || (choice === setup.plan && !(setup.manual && choice === setup.paid))} onClick={() => change(choice)}>
+      {busy ? 'Lagrer …' : choice === setup.paid && setup.manual ? 'Fjern manuell tilgang' : 'Bytt til ' + planLabel(choice)}
+    </button>
+  </div>
+}
+
+function planLabel(plan: string) { return PLAN_OPTIONS.find(p => p.value === plan)?.label || plan }
+
 export default function VintraAdminClient({ embedded = false }: { embedded?: boolean }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const [season, setSeason] = useState<SiteSeason>('standard')
@@ -398,7 +535,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [activeTab, setActiveTab] = useState<VintraTab>('overview')
+  const [activeTab, setActiveTab] = useState<VintraTab>('businesses')
   const deletionInProgress = useRef(false)
   const [confirmBusinessDelete, setConfirmBusinessDelete] = useState(false)
   const [confirmUserDelete, setConfirmUserDelete] = useState<Record<string, boolean>>({})
@@ -406,7 +543,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   const [healthTestModel, setHealthTestModel] = useState(DEFAULT_MODEL)
 
   const vintraFetch = useVintraFetch(firebaseUser)
-  const isAllowed = isVintraAdminEmail(firebaseUser?.email)
+  const isAllowed = useVintraAccess(firebaseUser)
 
   useEffect(() => {
     let active = true
@@ -442,7 +579,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
       return
     }
 
-    if (!loading && firebaseUser && !isAllowed) {
+    if (!loading && firebaseUser && isAllowed === false) {
       router.replace('/admin')
     }
   }, [firebaseUser, isAllowed, loading, router])
@@ -460,6 +597,57 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   const dirty = !!widget && !!draft && JSON.stringify(draft) !== JSON.stringify(draftFor(widget))
   const mayDiscard = () => !dirty || window.confirm('Forkaste ulagrede endringer?')
 
+  const [pane, setPane] = useState<'bot' | 'plan' | 'account'>('bot')
+  const [step, setStep] = useState<'facts' | 'voice' | 'advanced'>('facts')
+  const studio = useRef<HTMLDivElement>(null)
+  const [onlyGranted, setOnlyGranted] = useState(false)
+  const customers = (summary?.businesses || []).filter(b =>
+    (!onlyGranted || b.supportAllowed) && [b.name, b.email, ...b.users.flatMap(u => [u.displayName, u.email])]
+      .join(' ').toLowerCase().includes(businessSearch.trim().toLowerCase()))
+  const needsSetup = widget?.assistant.setupCompleted === false || widget?.id === ''
+  const refreshCustomer = () => {
+    if (!mayDiscard()) return
+    setError(''); setStatusMessage(''); setReloadSetup(n => n + 1)
+    void loadSummary()
+  }
+  function openPane(next: typeof pane) {
+    if (pane === next || busy || !mayDiscard()) return
+    if (widget) setDraft(draftFor(widget))
+    setPane(next); setStatusMessage(''); setError('')
+  }
+  function toggle(field: 'contactEnabled' | 'humanSupportEnabled' | 'assistantEnabled' | 'faqSuggestionsEnabled' | 'replyInUserLanguage' | 'forceSelectedModelOnly', label: string) {
+    return draft && <label className="vdToggle">{label}<input type="checkbox" role="switch" checked={draft[field]}
+      onChange={event => setDraft({ ...draft, [field]: event.target.checked })} /></label>
+  }
+  const changePlan = async (plan: string) => {
+    if (busy || !setup || currentId !== setup.businessId) return
+    setError(''); setStatusMessage(''); setBusy(true)
+    try {
+      const response = await vintraFetch('/api/vintra-admin/businesses/' + encodeURIComponent(setup.businessId), {
+        method: 'PATCH', body: JSON.stringify({ action: 'plan', plan, confirm: true, planRevision: setup.planRevision }),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Kunne ikke endre planen.')
+      setStatusMessage('Tilgang oppdatert til ' + planLabel(plan) + ' for ' + selectedBusiness?.name + '.')
+      setReloadSetup(n => n + 1)
+      await loadSummary()
+    } catch (e) { setError(e instanceof Error ? e.message : 'Kunne ikke endre planen.') }
+    finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  useEffect(() => {
+    if (!statusMessage) return
+    const id = window.setTimeout(() => setStatusMessage(''), 4500)
+    return () => window.clearTimeout(id)
+  }, [statusMessage])
+
   useEffect(() => {
     if (!currentId || activeTab !== 'businesses' || !isAllowed || !firebaseUser) return
     const controller = new AbortController()
@@ -476,8 +664,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         || payload.widgets.find(w => w.id === payload.activeId) || payload.widgets[0]
       savedSelection.current = null
       setSetup(payload)
-      setWidgetId(first.id)
-      setDraft(draftFor(first))
+      setWidgetId(first?.id || '')
+      setDraft(first ? draftFor(first) : null)
     }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [currentId, activeTab, reloadSetup, firebaseUser, isAllowed])
@@ -489,7 +677,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     setConfirmBusinessDelete(false)
     setConfirmUserDelete({})
     setConfirmCategoryDelete({})
-  }, [currentId, activeTab])
+  }, [currentId, activeTab, pane])
 
   useEffect(() => {
     deletionInProgress.current = busy || confirmBusinessDelete || Object.values(confirmUserDelete).some(Boolean) || Object.values(confirmCategoryDelete).some(Boolean)
@@ -497,6 +685,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
 
   const buildSummaryUrl = (model?: string | null, strictModelOnly = false) => {
     const params = new URLSearchParams()
+    if (activeTab === 'businesses') params.set('light', '1')
     const nextModel = String(model || '').trim()
     if (nextModel) params.set('model', nextModel)
     if (strictModelOnly) params.set('strict', '1')
@@ -550,26 +739,33 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     if (!firebaseUser || !isAllowed) return
     void loadSummary()
     const interval = window.setInterval(() => {
-      if (deletionInProgress.current) return
+      if (deletionInProgress.current || document.hidden) return
       void loadSummary()
     }, 30000)
 
     return () => window.clearInterval(interval)
-  }, [firebaseUser, isAllowed])
+  }, [firebaseUser, isAllowed, activeTab])
+
+  useEffect(() => {
+    if (setup && currentId === setup.businessId && selectedBusiness?.supportAllowed !== setup.allowed) {
+      setReloadSetup(n => n + 1)
+    }
+  }, [selectedBusiness?.supportAllowed])
 
   const saveBusiness = async () => {
-    if (!selectedBusiness || !draft || !widget || busy || !canAct || !dirty) return
+    if (!selectedBusiness || !draft || !widget || busy || !setup?.allowed || (!dirty && !needsSetup)) return
     setBusy(true)
     setStatusMessage('')
     setError('')
     try {
       const response = await vintraFetch('/api/vintra-admin/businesses/' + encodeURIComponent(selectedBusiness.id), {
         method: 'PATCH',
-        body: JSON.stringify({ ...instruction, ...changedSettings(widget, draft) }),
+        body: JSON.stringify(changedSettings(widget, needsSetup ? { ...draft, setupCompleted: true } : draft)),
       })
       const payload = await response.json()
+      if (response.status === 403) setReloadSetup(n => n + 1)
       if (!response.ok) throw new Error(payload.error || 'Kunne ikke lagre.')
-      savedSelection.current = { businessId: selectedBusiness.id, widgetId: widget.id }
+      savedSelection.current = { businessId: selectedBusiness.id, widgetId: payload.widgetId || widget.id }
       setStatusMessage('Lagret endringer for ' + selectedBusiness.name + ' · ' + widget.label)
       setReloadSetup(n => n + 1)
       await loadSummary()
@@ -580,15 +776,15 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     }
   }
 
+  const copyText = async (text: string, message: string) => {
+    try { await navigator.clipboard.writeText(text); setStatusMessage(message) }
+    catch { window.prompt('Kopier teksten', text) }
+  }
   const copyHelpLink = async (install = false) => {
-    if (!widget) return
     const text = install
-      ? '<script defer src="https://chat.vintrastudio.com/widget/' + encodeURIComponent(widget.id) + '.js"></script>'
+      ? '<script defer src="https://chat.vintrastudio.com/widget/' + encodeURIComponent(widget?.id || '') + '.js"></script>'
       : window.location.origin + '/auth/forgot-password'
-    try {
-      await navigator.clipboard.writeText(text)
-      setStatusMessage(install ? 'Installasjonskoden er kopiert.' : 'Lenken til selvbetjent passordbytte er kopiert.')
-    } catch { window.prompt('Kopier teksten', text) }
+    await copyText(text, install ? 'Installasjonskoden er kopiert.' : 'Lenken til passordbytte er kopiert.')
   }
 
   const deleteBusiness = async () => {
@@ -726,7 +922,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
 
   const totalCategories = summary?.businesses.reduce((sum, business) => sum + business.categories.length, 0) || 0
 
-  if (loading) {
+  if (loading || isAllowed === null) {
     return (
       <main className={`workspaceTheme vintraAdminShell ${embedded ? "vintraAdminEmbedded" : ""}`} data-admin-theme={theme}>
         <div className="vintraAdminLoading"><LoadingAnimation label="Loading Vintra admin…" /></div>
@@ -752,7 +948,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         <div className="vintraAdminGuard">
           <FiSlash />
           <h1>Access denied</h1>
-          <p>This area is restricted to Vintra mail accounts only.</p>
+          <p>Kun godkjente Vintra-administratorer har tilgang her.</p>
         </div>
       </main>
     )
@@ -762,15 +958,12 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     <main className={`workspaceTheme vintraAdminShell ${embedded ? "vintraAdminEmbedded" : ""}`} data-admin-theme={theme}>
       <section className="vintraAdminHero">
         <div>
-          <p className="vintraAdminEyebrow">Internal control room</p>
-          <h1>Vintra Admin</h1>
-          <p>Monitor database users, businesses, Cloudflare Workers AI health, and AI usage from one place.</p>
+          <h1><span className="vdLogo"><FiLayers /></span> Vintra <span>Admin</span></h1>
         </div>
         <div className="vintraAdminHeroActions">
           {!embedded && <><Link className="vintraAdminButton secondary" href="/admin">Til adminpanelet</Link><button className="vintraAdminButton secondary" onClick={() => writeAppThemePreference(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Lys modus' : 'Mørk modus'}</button></>}
-          <button type="button" className="vintraAdminButton secondary" onClick={() => void loadSummary()} disabled={busy}>
-            <FiRefreshCcw />
-            Refresh
+          <button type="button" className="vintraAdminButton secondary" onClick={activeTab === 'businesses' ? refreshCustomer : () => void loadSummary()} disabled={busy}>
+            <FiRefreshCcw /> Oppdater
           </button>
         </div>
       </section>
@@ -791,7 +984,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         ))}
       </nav>
 
-      <section className="vintraAdminStats">
+      {activeTab !== 'businesses' && <section className="vintraAdminStats">
         <SummaryStat icon={<FiDatabase />} label="Businesses" value={summary?.totals.businesses ?? 0} />
         <SummaryStat icon={<FiUsers />} label="Users" value={summary?.totals.users ?? 0} />
         <SummaryStat icon={<FiActivity />} label="Chats" value={summary?.totals.chats ?? 0} />
@@ -801,7 +994,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
           value={summary?.health.model || 'Unknown'}
           hint={getHealthLabel(summary?.health.status)}
         />
-      </section>
+      </section>}
 
       {activeTab === 'errors' && (
         <section className="vintraAdminCard">
@@ -874,275 +1067,145 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
       ) : null}
 
       {activeTab === 'businesses' ? (
-        <section className="vintraAdminGrid">
-          <aside className="vintraAdminPanel">
-            <div className="vintraAdminPanelHeader">
-              <div>
-                <h2>Bedrifter</h2>
-                <p>{summary?.businesses.length ?? 0} bedrifter</p>
-              </div>
-              <span>{summary?.businesses.length ?? 0}</span>
+        <section className="vdDesk">
+          <aside className="vdDirectory">
+            <div className="vdRow"><h2>Kunder</h2><span>{summary?.businesses.length ?? 0}</span></div>
+            <label className="vdSearch"><FiSearch /><input aria-label="Søk etter bedrift eller bruker" type="search" value={businessSearch} onChange={e => setBusinessSearch(e.target.value)} placeholder="Navn eller e-post" /></label>
+            <div className="vdFilter">
+              <button aria-pressed={!onlyGranted} onClick={() => setOnlyGranted(false)}>Alle</button>
+              <button aria-pressed={onlyGranted} onClick={() => setOnlyGranted(true)}>Med fullmakt</button>
             </div>
-
-            <label className="vintraAdminSearch">Søk etter bedrift eller bruker<input type="search" value={businessSearch} onChange={event => setBusinessSearch(event.target.value)} placeholder="Navn eller e-post" /></label>
-            <div className="vintraAdminList">
-              {summary?.businesses.filter(business => [business.name, business.email, ...business.users.flatMap(u => [u.displayName, u.email])].join(' ').toLowerCase().includes(businessSearch.trim().toLowerCase())).map((business) => (
-                <button
-                  key={business.id}
-                  type="button"
-                  className={`vintraAdminListItem ${selectedBusiness?.id === business.id ? 'active' : ''}`}
-                  aria-pressed={selectedBusiness?.id === business.id}
-                  disabled={busy}
-                  onClick={() => {
-                    if (business.id !== selectedBusiness?.id && mayDiscard()) {
-                      setError('')
-                      setStatusMessage('')
-                      setSelectedBusinessId(business.id)
-                    }
-                  }}
-                >
-                  <strong>{business.name}</strong>
-                  <span>{business.email}</span>
-                  <small>
-                    {business.userCount} brukere · {business.chatCount} chatter · {business.plan}
-                  </small>
-                </button>
-              ))}
+            <div className="vdClients">
+              {customers.map(b => <button key={b.id} className="vdClient" aria-pressed={currentId === b.id} disabled={busy}
+                onClick={() => {
+                  if (b.id !== currentId && mayDiscard()) {
+                    setError(''); setStatusMessage(''); setPane('bot'); setStep('facts'); setSelectedBusinessId(b.id)
+                  }
+                }}>
+                <span className="vdAvatar">{initials(b.name || b.email)}</span>
+                <span><strong>{b.name || b.email}</strong><small>{planLabel(b.plan)} · {b.deleting ? 'Slettes' : b.supportAllowed ? 'Tilgang gitt' : 'Uten fullmakt'}</small></span>
+                {b.supportAllowed ? <FiCheckCircle className="vdGranted" /> : <FiLock />}
+              </button>)}
+              {!customers.length && <p>{summary ? 'Ingen treff' : 'Henter kunder …'}</p>}
             </div>
           </aside>
-
-          <section className="vintraAdminPanel vintraAdminDetails">
-            {selectedBusiness && draft && widget && setup ? (
-              <>
-                <div className="vintraAdminPanelHeader">
-                  <div>
-                    <h2>{selectedBusiness.name}</h2>
-                    <p>{selectedBusiness.email}</p>
-                  </div>
-                  <div className="vintraAdminBadge">Oppdatert {formatDate(selectedBusiness.updatedAt)}</div>
+          <section className="vdMain">
+            {selectedBusiness && setup?.businessId === selectedBusiness.id ? (<>
+              <header className="vdClientHeader">
+                <div className="vdIdentity">
+                  <span className="vdAvatar">{initials(selectedBusiness.name)}</span>
+                  <div><h2>{selectedBusiness.name || selectedBusiness.email}</h2><p>{selectedBusiness.email}</p></div>
+                  <button className="vdTier" onClick={() => openPane('plan')}>{planLabel(setup.plan)} <FiChevronRight /></button>
                 </div>
-
-                <div className="vintraAdminSection vintraSupport">
-                  <div className="vintraAdminSectionHeader">
-                    <div>
-                      <h3><FiShield /> Kundehjelp</h3>
-                      <p>Du jobber som Vintra. Endringer logges med saksreferanse, tidspunkt og administrator.</p>
-                    </div>
-                    <span className="vintraAdminBadge">{setup.deleting ? 'Sletting pågår' : canAct ? 'Oppdrag bekreftet' : 'Kun lesing'}</span>
-                  </div>
-                  <div className="vintraAdminFormGrid">
-                    <label>
-                      <span>Saksreferanse uten personopplysninger</span>
-                      <input value={caseId} maxLength={48} placeholder="V-1042" disabled={busy}
-                        onChange={e => { setCaseId(e.target.value); setAuthorized(false) }} />
-                    </label>
-                    <label>
-                      <span>Chat som skal konfigureres</span>
-                      <select value={widgetId} disabled={busy || setup.deleting} onChange={event => {
-                        const next = setup.widgets.find(w => w.id === event.target.value)
-                        if (!next || !mayDiscard()) return
-                        setWidgetId(next.id)
-                        setDraft(draftFor(next))
-                      }}>
-                        {setup.widgets.map(w => <option key={w.id} value={w.id}>{w.label}{w.id === setup.activeId ? ' · valgt av kunden' : ''}</option>)}
-                      </select>
-                    </label>
-                  </div>
-                  <label className="vintraAdminConfirmRow">
-                    <input type="checkbox" checked={authorized} disabled={busy || !/^[\w-]{3,48}$/.test(instruction.caseId)}
-                      onChange={e => setAuthorized(e.target.checked)} />
-                    <span>Jeg har kontrollert at oppdraget er dokumentert og godkjent av en autorisert kontakt hos {selectedBusiness.name}.</span>
-                  </label>
-                  {setup.deleting ? <p>Slettingen ble avbrutt. Bekreft oppdraget og gjenta slettingen nederst på siden.</p> :
-                  <div className="vintraSupportActions">
-                    {widget.id && <>
-                      <a className="vintraAdminButton secondary" target="_blank" rel="noreferrer" href={'/widget-test/' + encodeURIComponent(widget.id)}>Test lagret chat ↗</a>
-                      <button className="vintraAdminButton secondary" type="button" onClick={() => void copyHelpLink(true)}>Kopier installasjonskode</button>
-                    </>}
-                    <button className="vintraAdminButton secondary" type="button" onClick={() => void copyHelpLink()}>Kopier lenke til passordbytte</button>
-                    <button className="vintraAdminButton secondary" type="button" disabled={busy} onClick={() => { if (mayDiscard()) setReloadSetup(n => n + 1) }}>Last inn på nytt</button>
-                  </div>}
+                <div className="vdRow">
+                  <nav className="vdSubnav" aria-label="Kundeverktøy">
+                    <button aria-pressed={pane === 'bot'} onClick={() => openPane('bot')}><FiMessageCircle /> Chatbot</button>
+                    <button aria-pressed={pane === 'plan'} onClick={() => openPane('plan')}><FiCreditCard /> Plan</button>
+                    <button aria-pressed={pane === 'account'} onClick={() => openPane('account')}><FiUsers /> Konto</button>
+                  </nav>
+                  <span className={setup.allowed ? 'vdAccess on' : 'vdAccess'}><FiShield />{setup.deleting ? 'Sletting pågår' : setup.allowed ? 'Tilgang gitt' : 'Fullmakt mangler'}</span>
                 </div>
-                {!setup.deleting && <>
-                <div className="vintraAdminSection">
-                  <div className="vintraAdminSectionHeader">
-                    <div>
-                      <h3>Oppsett for {widget.label}</h3>
-                      <p>Navn, kontaktadresse og plan gjelder hele bedriften. Chatinnstillingene gjelder valgt chat.</p>
-                    </div>
-                    <button type="button" className="vintraAdminButton primary" onClick={saveBusiness} disabled={busy || !canAct || !dirty}>
-                      <FiSave /> Lagre
+              </header>
+              {pane === 'plan' && !setup.deleting && <PlanEditor key={setup.planRevision} setup={setup} name={selectedBusiness.name} busy={busy} change={changePlan} />}
+              {pane !== 'account' && setup.deleting && <div className="vdLock"><FiTrash2 /><h3>Sletting pågår</h3><p>Gå til Konto for å fullføre slettingen.</p></div>}
+              {pane === 'bot' && !setup.deleting && !setup.allowed && <div className="vdLock">
+                <span className="vdSymbol"><FiLock /></span>
+                <h3>Be eieren om fullmakt</h3>
+                <p>Send innstillingslenken til eieren av {selectedBusiness.name}. Be dem slå på «Fullmakt til Vintra» for å åpne boten her.</p>
+                <div className="vdActions">
+                  <button className="vdPrimary" onClick={() => void copyText(window.location.origin + '/admin?section=settings#vintra-access', 'Lenken til innstillinger er kopiert.')}><FiCopy /> Kopier lenke</button>
+                  <button className="vdSecondary" onClick={refreshCustomer}><FiRefreshCcw /> Sjekk tilgang</button>
+                </div>
+              </div>}
+              {pane === 'bot' && setup.allowed && widget && draft && <>
+                <div className="vdToolbar">
+                  <label className="vdPicker"><FiLayers /><select aria-label="Velg chatbot" disabled={busy} value={widgetId} onChange={event => {
+                    const next = setup.widgets.find(w => w.id === event.target.value)
+                    if (!next || !mayDiscard()) return
+                    setWidgetId(next.id); setDraft(draftFor(next)); setError(''); setStatusMessage(''); setStep('facts')
+                  }}>
+                    {setup.widgets.map(w => <option key={w.id} value={w.id}>{w.label === 'Main widget' ? 'Hovedchat' : w.label}</option>)}
+                  </select></label>
+                  <div className="vdActions">
+                    <button className="vdSecondary vdJump" onClick={() => studio.current?.querySelector('.vdTest')?.scrollIntoView({block: 'center'})}><FiMessageCircle /> Test</button>
+                    {widget.id && <button className="vdSecondary" onClick={() => void copyHelpLink(true)}><FiCode /> Installasjonskode</button>}
+                    {dirty && <button className="vdText" disabled={busy} onClick={() => setDraft(draftFor(widget))}>Forkast</button>}
+                    <button className="vdPrimary" onClick={saveBusiness} disabled={busy || (!dirty && !needsSetup)}>
+                      {busy ? 'Lagrer …' : needsSetup ? 'Fullfør oppsett' : dirty ? 'Lagre endringer' : <><FiCheck /> Lagret</>}
                     </button>
                   </div>
-                  <div className="vintraAdminFormGrid">
-                    <label>
-                      <span>Bedriftsnavn</span>
-                      <input
-                        value={draft.name}
-                        onChange={(event) => setDraft((prev) => (prev ? { ...prev, name: event.target.value } : prev))}
-                      />
-                    </label>
-                    <label>
-                      <span>Kontaktadresse</span>
-                      <input
-                        value={draft.email}
-                        onChange={(event) => setDraft((prev) => (prev ? { ...prev, email: event.target.value } : prev))}
-                      />
-                    </label>
-                    <label>
-                      <span>Plan</span>
-                      <select
-                        disabled={setup.billed}
-                        value={draft.plan}
-                        onChange={(event) => setDraft((prev) => (prev ? { ...prev, plan: event.target.value } : prev))}
-                      >
-                        {PLAN_OPTIONS.map((plan) => (
-                          <option key={plan.value} value={plan.value}>
-                            {plan.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="vintraAdminToggle">
-                      <span>Aktiver AI</span>
-                      <input
-                        type="checkbox"
-                        checked={draft.assistantEnabled}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, assistantEnabled: event.target.checked } : prev))
-                        }
-                      />
-                    </label>
-                    <label>
-                      <span>Språkmodell</span>
-                      <small className="vintraAdminHint">
-                        Velg hvilken Cloudflare-modell som skal svare i denne chatten.
-                      </small>
-                      <div className="vintraAdminModelPills">
-                        {CLOUDFLARE_MODELS.map((model) => (
-                          <button
-                            key={model.value}
-                            type="button"
-                            className={`vintraAdminButton secondary vintraAdminModelButton ${
-                              draft.assistantModel === model.value ? 'active' : ''
-                            } ${modelHealthMap.get(model.value) ? `status-${modelHealthMap.get(model.value)}` : ''}`}
-                            onClick={() =>
-                              setDraft((prev) => (prev ? { ...prev, assistantModel: model.value } : prev))
-                            }
-                          >
-                            {model.label}
-                            {model.value === DEFAULT_MODEL ? ' · Anbefalt' : ''}
-                          </button>
-                        ))}
-                      </div>
-                    </label>
-                    <label className="vintraAdminToggle">
-                      <span>Bruk bare valgt modell</span>
-                      <input
-                        type="checkbox"
-                        checked={draft.forceSelectedModelOnly}
-                        onChange={(event) =>
-                          setDraft((prev) =>
-                            prev ? { ...prev, forceSelectedModelOnly: event.target.checked } : prev
-                          )
-                        }
-                      />
-                    </label>
-                    <small className="vintraAdminHint">
-                      Hvis modellen er utilgjengelig, vil chatten ikke prøve en annen modell.
-                    </small>
-                    <label className="vintraAdminFull">
-                      <span>Hovedinstruks</span>
-                      <textarea
-                        rows={4}
-                        value={draft.systemPrompt}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, systemPrompt: event.target.value } : prev))
-                        }
-                      />
-                    </label>
-                    {(Object.keys(factLabels) as Fact[]).map(key => (
-                      <label key={key}>
-                        <span>{factLabels[key]}</span>
-                        <textarea rows={3} maxLength={12000} value={draft.knowledgeBase[key]}
-                          onChange={e => setDraft({ ...draft, knowledgeBase: { ...draft.knowledgeBase, [key]: e.target.value } })} />
-                      </label>
-                    ))}
-                    {widget.assistant.setupCompleted === false && (
-                      <label className="vintraAdminToggle vintraAdminFull">
-                        <span>Fullfør førstegangsoppsettet for kunden når jeg lagrer</span>
-                        <input type="checkbox" checked={draft.setupCompleted} onChange={e => setDraft({ ...draft, setupCompleted: e.target.checked })} />
-                      </label>
-                    )}
-                    <label className="vintraAdminFull">
-                      <span>Om bedriften og tjenestene</span>
-                      <textarea
-                        rows={5}
-                        value={draft.businessContext}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, businessContext: event.target.value } : prev))
-                        }
-                      />
-                    </label>
-                    <label className="vintraAdminFull">
-                      <span>Begrensninger</span>
-                      <textarea
-                        rows={3}
-                        value={draft.restrictions}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, restrictions: event.target.value } : prev))
-                        }
-                      />
-                    </label>
-                    <label className="vintraAdminFull">
-                      <span>Nøkkelord for kundestøtte, skilt med komma</span>
-                      <input
-                        value={draft.supportTriggerKeywords}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, supportTriggerKeywords: event.target.value } : prev))
-                        }
-                      />
-                    </label>
-                    <label className="vintraAdminFull">
-                      <span>Melding ved overføring til medarbeider</span>
-                      <textarea
-                        rows={3}
-                        value={draft.handoffMessage}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, handoffMessage: event.target.value } : prev))
-                        }
-                      />
-                    </label>
-                    <label className="vintraAdminToggle">
-                      <span>Svar på kundens språk</span>
-                      <input type="checkbox" checked={draft.replyInUserLanguage} onChange={e => setDraft({ ...draft, replyInUserLanguage: e.target.checked })} />
-                    </label>
-                    <label className="vintraAdminToggle">
-                      <span>Vis foreslåtte spørsmål</span>
-                      <input type="checkbox" checked={draft.faqSuggestionsEnabled} onChange={e => setDraft({ ...draft, faqSuggestionsEnabled: e.target.checked })} />
-                    </label>
-                    <label className="vintraAdminFull">
-                      <span>Foreslåtte spørsmål, ett per linje</span>
-                      <textarea rows={3} value={draft.faqSuggestions} onChange={e => setDraft({ ...draft, faqSuggestions: e.target.value })} />
-                    </label>
-                    <label className="vintraAdminFull">
-                      <span>Ekstra instruksjoner</span>
-                      <textarea rows={3} value={draft.extraInstructions} onChange={e => setDraft({ ...draft, extraInstructions: e.target.value })} />
-                    </label>
-                    {dirty && <div className="vintraAdminFull vintraSupportActions">
-                      <button type="button" className="vintraAdminButton primary" onClick={saveBusiness} disabled={busy || !canAct}><FiSave /> Lagre endringer</button>
-                      <button type="button" className="vintraAdminButton secondary" onClick={() => setDraft(draftFor(widget))} disabled={busy}>Forkast</button>
-                      {!canAct && <span>Bekreft oppdraget under Kundehjelp før du lagrer.</span>}
-                    </div>}
-                    {draft.plan !== selectedBusiness.plan ? (
-                      <small className="vintraAdminHint vintraAdminFull">
-                        Dette endrer bedriftens plan fra <strong>{selectedBusiness.plan}</strong> til{' '}
-                        <strong>{draft.plan}</strong>.
-                      </small>
-                    ) : null}
-                  </div>
                 </div>
-
+                <div className="vdStudio" ref={studio}>
+                  <div className="vdEditor">
+                    <nav className="vdSteps" aria-label="Botoppsett">
+                      <button aria-pressed={step === 'facts'} onClick={() => setStep('facts')}>Kunnskap</button>
+                      <button aria-pressed={step === 'voice'} onClick={() => setStep('voice')}>Svar og stil</button>
+                      <button aria-pressed={step === 'advanced'} onClick={() => setStep('advanced')}>Innstillinger</button>
+                    </nav>
+                    <fieldset disabled={busy}>
+                    {step === 'facts' && <>
+                      <h3>Hva skal boten vite?</h3>
+                      <p>Bruk kundens egne opplysninger. Prøv svarene i testchatten før du lagrer.</p>
+                      {(needsSetup || !widget.assistant.enabled) && toggle('assistantEnabled', 'La AI svare på nettsiden')}
+                      <label>Nettsider der boten skal vises<input placeholder="dinbedrift.no" value={draft.domains} onChange={e => setDraft({ ...draft, domains: e.target.value })} />
+                        <small>{draft.domains.trim() ? 'Skill flere domener med komma. Underdomener inkluderes.' : 'Legg til et domene før installasjon. Du kan teste her uten domene.'}</small>
+                      </label>
+                      <label>Om bedriften<textarea rows={4} value={draft.businessContext} placeholder="Hvem hjelper bedriften, og hva gjør den?" onChange={e => setDraft({ ...draft, businessContext: e.target.value })} /></label>
+                      {(Object.keys(factLabels) as Fact[]).map(key => (
+                        <label key={key}>{factLabels[key]}
+                          <textarea rows={key === 'offerings' ? 3 : 2} maxLength={12000} value={draft.knowledgeBase[key]} placeholder={factPlaceholders[key]}
+                            onChange={e => setDraft({ ...draft, knowledgeBase: { ...draft.knowledgeBase, [key]: e.target.value } })} />
+                        </label>
+                      ))}
+                      {toggle('contactEnabled', 'La boten dele kontaktinformasjon')}
+                      <button className="vdSecondary" onClick={() => setStep('voice')}>Neste · Svar og stil <FiChevronRight /></button>
+                    </>}
+                    {step === 'voice' && <>
+                      <h3>Slik møter boten kunden</h3>
+                      <p>Hilsenen vises ved chatknappen. Tøm feltet for å skjule den.</p>
+                      <label>Velkomstmelding<textarea rows={2} maxLength={350} value={draft.welcome} placeholder="Hei! Hva kan vi hjelpe deg med?" onChange={e => setDraft({ ...draft, welcome: e.target.value })} /></label>
+                      <label>Svarstil<textarea rows={2} value={draft.responseStyle} placeholder="Vennlig, konkret og kortfattet" onChange={e => setDraft({ ...draft, responseStyle: e.target.value })} /></label>
+                      <div className="vdChips">{['Kort og direkte', 'Varm og personlig', 'Profesjonell'].map(v => <button key={v} onClick={() => setDraft({ ...draft, responseStyle: v })}>{v}</button>)}</div>
+                      {toggle('replyInUserLanguage', 'Svar på kundens språk')}
+                      {toggle('faqSuggestionsEnabled', 'Vis spørsmålsforslag')}
+                      {draft.faqSuggestionsEnabled && <label>Ett spørsmål per linje<textarea rows={4} value={draft.faqSuggestions} onChange={e => setDraft({ ...draft, faqSuggestions: e.target.value })} /></label>}
+                      <label>Regler for svar<textarea rows={3} value={draft.restrictions} onChange={e => setDraft({ ...draft, restrictions: e.target.value })} /></label>
+                      <button className="vdSecondary" onClick={() => setStep('advanced')}>Neste · Innstillinger <FiChevronRight /></button>
+                    </>}
+                    {step === 'advanced' && <>
+                      <h3>Innstillinger for chatboten</h3>
+                      {toggle('assistantEnabled', 'La AI svare på nettsiden')}
+                      {toggle('humanSupportEnabled', 'Tilby hjelp fra en medarbeider')}
+                      {draft.humanSupportEnabled && <>
+                        <label>Nøkkelord for overføring<input value={draft.supportTriggerKeywords} onChange={e => setDraft({ ...draft, supportTriggerKeywords: e.target.value })} /></label>
+                        <label>Melding ved overføring<textarea rows={3} value={draft.handoffMessage} onChange={e => setDraft({ ...draft, handoffMessage: e.target.value })} /></label>
+                      </>}
+                      <label>Språkmodell<select value={draft.assistantModel} onChange={e => setDraft({ ...draft, assistantModel: e.target.value })}>
+                        {CLOUDFLARE_MODELS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                      </select></label>
+                      {toggle('forceSelectedModelOnly', 'Bruk bare valgt modell')}
+                      <label>Hovedinstruks<textarea rows={4} value={draft.systemPrompt} onChange={e => setDraft({ ...draft, systemPrompt: e.target.value })} /></label>
+                      <label>Ekstra instruksjoner<textarea rows={3} value={draft.extraInstructions} onChange={e => setDraft({ ...draft, extraInstructions: e.target.value })} /></label>
+                      <details><summary>Bedriftens kontaktopplysninger</summary>
+                        <label>Bedriftsnavn<input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
+                        <label>Kontaktadresse<input value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} /></label>
+                      </details>
+                    </>}
+                    </fieldset>
+                  </div>
+                  <TestChat key={selectedBusiness.id + '/' + widget.id + '/' + widget.revision} request={vintraFetch} businessId={selectedBusiness.id} widget={widget} draft={draft} dirty={dirty} onRevoked={() => setReloadSetup(n => n + 1)} />
+                  <button type="button" className="vdSecondary vdJump" onClick={() => studio.current?.previousElementSibling?.scrollIntoView({block:'start'})}>Tilbake til oppsett</button>
+                </div>
+              </>}
+              {pane === 'account' && <div className="vdAccount">
+                <button className="vdSecondary" onClick={() => void copyHelpLink()}><FiCopy /> Kopier lenke til passordbytte</button>
+                <div className="vintraAdminSection">
+                  <h3>Administrer brukere og kategorier</h3>
+                  <p>Endring av kategorier og permanent sletting krever et eget dokumentert oppdrag.</p>
+                  <label>Saksreferanse<input placeholder="V-1042" value={caseId} maxLength={48} onChange={e => { setCaseId(e.target.value); setAuthorized(false) }} /></label>
+                  <label className="vintraAdminConfirmRow"><input type="checkbox" checked={authorized} disabled={!/^[\w-]{3,48}$/.test(instruction.caseId)} onChange={e => setAuthorized(e.target.checked)} /> Jeg har kontrollert oppdraget for {selectedBusiness.name}.</label>
+                </div>
+                {!setup.deleting && <>
                 <div className="vintraAdminTwoCol">
                   <div className="vintraAdminSection">
                     <div className="vintraAdminSectionHeader">
@@ -1286,6 +1349,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                   </button>
                 </div>
 
+              </div>}
               </>
             ) : (
               <div className="vintraAdminEmpty">
@@ -1485,7 +1549,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         </section>
       ) : null}
 
-      {error ? <div role="alert" className="vintraAdminBanner error">{error}</div> : null}
+      {error ? <div role="alert" className="vintraAdminBanner error">{error} <button type="button" aria-label="Lukk" onClick={() => setError('')}>×</button></div> : null}
       {statusMessage ? <div role="status" className="vintraAdminBanner success">{statusMessage}</div> : null}
     </main>
   )

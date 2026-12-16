@@ -16,7 +16,8 @@ const VintraAdminClient = dynamic(() => import('../vintra-admin/VintraAdminClien
 import { useAuth } from '@/context/AuthContext'
 import { needsStudioSetup } from '@/lib/studio-onboarding.mjs'
 import { db } from '@/lib/firebase'
-import { isVintraAdminEmail } from '@/lib/vintra-admin'
+import VintraAccess from './components/VintraAccess'
+import { useVintraAccess } from '@/lib/use-vintra-access'
 import { useActiveWidgetSelection } from '@/lib/active-widget'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -73,6 +74,8 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
   const { isAuthenticated, dbUser, business, loading, firebaseUser, logout, refreshBusiness, error: accountError } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
+  const vintraAccess = useVintraAccess(firebaseUser)
+  const openingSettings = searchParams.get('section') === 'settings'
   const { language } = useVintraLanguage()
   const text = businessAdminI18n[language]
   const [adminTheme, setAdminTheme] = useState<AdminAppearanceTheme>('light')
@@ -143,9 +146,9 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       'tasks',
       'builder',
       'subscriptions',
-      ...(firebaseUser?.emailVerified && isVintraAdminEmail(firebaseUser.email) ? ['vintra'] : []),
+      ...(vintraAccess ? ['vintra'] : []),
     ]
-  }, [dbUser, firebaseUser, features.reviews])
+  }, [dbUser, vintraAccess, features.reviews])
   const visibleSupportItems = supportItems.filter((item) => visibleTabs.includes(item.tab))
   const visibleFeedbackItems = feedbackItems.filter((item) => visibleTabs.includes(item.tab))
   const visibleAdminItems = adminItems.filter((item) => visibleTabs.includes(item.tab))
@@ -196,7 +199,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
   }, [business?.id, firebaseUser?.uid])
   useEffect(() => {
     if (!tourChecked || tourSeen || setupInProgress || loading || !business || !firebaseUser || needsStudioSetup(business, firebaseUser.uid)) return
-    if (autoTourStarted.current === firebaseUser.uid) return
+    if (openingSettings || activeTab === 'settings' || autoTourStarted.current === firebaseUser.uid) return
     autoTourStarted.current = firebaseUser.uid
     setTutorialStepIndex(0)
     setTutorialActive(true)
@@ -289,9 +292,9 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
   useEffect(() => {
     if (loading || accountError) return
-    if (!firebaseUser) router.replace('/auth/login')
+    if (!firebaseUser) router.replace(openingSettings ? '/auth/login?from=vintra-access' : '/auth/login')
     else if (!isAuthenticated) router.replace('/invite')
-  }, [firebaseUser, isAuthenticated, loading, accountError, router])
+  }, [firebaseUser, isAuthenticated, loading, accountError, router, openingSettings])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -410,7 +413,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
                 {renderNavItem('websites', no ? 'Nettsidebygging' : 'Website builder')}
                 {renderNavItem('widgets', no ? 'Chatbot og design' : 'Chatbot and design')}
               </div>
-              {firebaseUser?.emailVerified && isVintraAdminEmail(firebaseUser.email) && (
+              {vintraAccess && (
                 <div className="adminSidebarGroup">
                   <div className="adminSidebarGroupLabel">Vintra</div>
                   {renderNavItem('vintra', 'Vintra-admin')}
@@ -458,7 +461,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
             </div>
           </header>
           <section className="adminContent" id="admin-workspace" tabIndex={-1} aria-label={activeTabTitle}>
-          {needsWelcome ? <WorkspaceWelcome onComplete={preset => { setSetupInProgress(preset !== 'none'); setActiveTab(preset === 'none' ? 'overview' : 'widgets') }} /> : <>
+          {needsWelcome && activeTab !== 'settings' && activeTab !== 'vintra' ? <WorkspaceWelcome onComplete={preset => { setSetupInProgress(preset !== 'none'); setActiveTab(preset === 'none' ? 'overview' : 'widgets') }} /> : <>
           {tutorialActive && activeTutorialStep && <VintraGuide no={no} step={tutorialStepIndex} total={tutorialSteps.length} title={activeTutorialStep.title} description={activeTutorialStep.description} onSkip={() => void closeTutorial(true)} onBack={tutorialStepIndex > 0 ? () => goToTutorialStep(tutorialStepIndex - 1) : undefined} onNext={() => tutorialStepIndex >= tutorialMaxStepIndex ? void closeTutorial(true) : goToTutorialStep(tutorialStepIndex + 1)} />}
 
           {activeTab === 'overview' && <AdminOverviewPanel key={dbUser.businessId} selectedWidgetKey={resolvedWidgetKey}
@@ -501,7 +504,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
           {activeTab === 'websites' && <WebsiteConstructionCover embedded />}
           {activeTab === 'subscriptions' && <PricingClient configured={billingConfigured} testMode={billingTestMode} embedded />}
-          {activeTab === 'vintra' && firebaseUser?.emailVerified && isVintraAdminEmail(firebaseUser.email) && <VintraAdminClient embedded />}
+          {activeTab === 'vintra' && vintraAccess && <VintraAdminClient embedded />}
 
           {activeTab === 'widgets' && (
             <div ref={widgetsPanelRef}>
@@ -520,6 +523,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
               <h1>{text.settings.title}</h1>
               <p>{text.settings.body}</p>
               <div className="adminSettingsGrid">
+                {business && firebaseUser?.uid === business.ownerId && <VintraAccess key={business.id} businessId={business.id} no={language === 'no'} />}
                 <section className="adminSettingsSection">
                   <div className="adminSettingsSectionHeader">
                     <div>

@@ -15,7 +15,7 @@ import PricingGuide from './PricingGuide'
 
 type Plan = keyof typeof PLANS
 type Cycle = 'monthly' | 'yearly'
-type Account = { plan: Plan; canManage: boolean; billing: Business['billing'] | null; usage: { conversations: number; messages: number } }
+type Account = { plan: Plan; manualPlan?: Plan; canManage: boolean; billing: Business['billing'] | null; usage: { conversations: number; messages: number } }
 
 export default function PricingClient({ configured, testMode, embedded = false }: { configured: boolean; testMode: boolean; embedded?: boolean }) {
   const { firebaseUser, business, loading, isAuthenticated, refreshBusiness } = useAuth()
@@ -90,6 +90,7 @@ export default function PricingClient({ configured, testMode, embedded = false }
 
       {account && <section className="billing-account" aria-label={t("Ditt abonnement")}>
         <div><span className="billing-small">{business?.name} · {t("DITT ABONNEMENT")}</span><h2>{planName(account.plan)}</h2>
+          {account.manualPlan && <p>{no ? 'Vintra har gitt ekstra tilgang uten tillegg i pris. Eventuell fakturering fortsetter som før.' : 'Vintra granted additional access at no extra cost. Existing billing continues unchanged.'}</p>}
           {account.billing?.cancelAtPeriodEnd && <p>{no ? "Avsluttes" : "Ends on"} {new Date(account.billing.currentPeriodEnd * 1000).toLocaleDateString(locale)}{no ? ". Du beholder tilgangen ut perioden." : ". You keep access until the end of the period."}</p>}
           {account.billing && !['active', 'trialing', 'canceled'].includes(account.billing.status) && <p>{t("Betalingen trenger oppfølging. Oppdater betalingsmåten i kundeportalen.")}</p>}
         </div>

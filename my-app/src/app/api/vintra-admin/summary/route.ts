@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { effectivePlan } from '@/lib/billing/catalog.mjs'
+import { canSupport } from '@/lib/vintra-support.mjs'
 import { adminDb } from '@/lib/firebase-admin'
 import { requireVintraAdmin, VintraAdminAuthError } from '@/lib/vintra-admin.server'
 import { runWorkersAI, WorkersAIError } from '@/lib/cloudflare-ai.server'
@@ -179,7 +181,9 @@ export async function GET(req: NextRequest) {
           email: String(data.email || ''),
           ownerId: String(data.ownerId || ''),
           widgetKey: String(data.chatWidgetKey || ''),
-          plan: data.chatWidgetConfig?.plan || 'free',
+          plan: effectivePlan(data),
+          supportAllowed: canSupport(data, adminUser),
+          deleting: !!data.deletionPending,
           assistantEnabled: Boolean(data.chatAssistantConfig?.enabled),
           assistantModel: cloudflareSettings(data.chatAssistantConfig?.model).model,
           lastChatAt: toIso(data.chatAnalytics?.lastChatAt),
@@ -200,7 +204,9 @@ export async function GET(req: NextRequest) {
 
     const totalUsers = businesses.reduce((sum, business) => sum + business.userCount, 0)
     const totalChats = businesses.reduce((sum, business) => sum + business.chatCount, 0)
-    const health = await checkWorkersAIHealth(requestedModel, strictModelOnly)
+    const health = req.nextUrl.searchParams.get('light') === '1'
+      ? { status: 'unknown', primaryModel: requestedModel, fallbackModels: [] }
+      : await checkWorkersAIHealth(requestedModel, strictModelOnly)
     const latestActivity = businesses
       .map((business) => business.lastChatAt)
       .filter(Boolean)

@@ -62,7 +62,7 @@ export function planMeetsMinimum(plan: SubscriptionPlan, minimumPlan: Subscripti
 }
 
 export function getEffectiveBusinessPlan(
-  business?: Pick<Business, 'chatWidgetConfig' | 'chatWidgets' | 'activeChatWidgetKey' | 'billing'> | null,
+  business?: Pick<Business, 'chatWidgetConfig' | 'chatWidgets' | 'activeChatWidgetKey' | 'billing' | 'manualPlan'> | null,
   widgetConfig?: Partial<ChatWidgetConfig> | null
 ): SubscriptionPlan {
   return normalizeSubscriptionPlan(effectivePlan(business))

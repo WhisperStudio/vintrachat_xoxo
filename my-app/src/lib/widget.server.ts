@@ -247,7 +247,7 @@ export async function getBusinessByWidgetKey(
       const isDefaultWidget = Boolean(widgetData.isDefault)
       const enforcedPlan = getEffectiveBusinessPlan(
         {
-          billing: businessData.billing,
+          manualPlan: businessData.manualPlan, billing: businessData.billing,
           chatWidgetConfig: businessData.chatWidgetConfig,
           chatWidgets: [{
             id: widgetDoc.id,
@@ -295,7 +295,7 @@ export async function getBusinessByWidgetKey(
       const businessData = businessSnap.data() || {}
       if (businessData.deletionPending) return null
       const enforcedPlan = getEffectiveBusinessPlan(
-        { billing: businessData.billing, chatWidgetConfig: businessData.chatWidgetConfig },
+        { manualPlan: businessData.manualPlan, billing: businessData.billing, chatWidgetConfig: businessData.chatWidgetConfig },
         businessData.chatWidgetConfig
       )
 

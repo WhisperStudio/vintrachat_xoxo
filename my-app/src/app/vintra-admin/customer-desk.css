@@ -1,0 +1,154 @@
+.vintraAdminShell {
+  --vd-ink: var(--admin-text);
+  --vd-muted: var(--admin-text-soft);
+  --vd-line: var(--admin-border);
+  --vd-wash: color-mix(in srgb, var(--admin-surface-strong) 52%, var(--admin-surface));
+  --vd-highlight: color-mix(in srgb, var(--admin-accent) 10%, var(--admin-surface));
+  container: desk / inline-size;
+  max-width: 1660px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.vdEditor label small { font-weight: 400; font-size: 12px; }
+.vdJump { display: none; }
+@container desk (max-width: 700px) {
+  .vdJump { display: inline-flex; }
+  .vdTest { scroll-margin: 14px; }
+  .vdToolbar { top: 0; position: sticky; }
+  .vdPicker select { max-width: 140px; }
+  .vdToolbar .vdActions { gap: 5px; }
+}
+.vintraAdminShell .vintraAdminHero { align-items: center; border: 0; padding: 0 0 18px; box-shadow: none; background: none; }
+.vintraAdminShell .vintraAdminHero h1 { font-size: 23px; display: flex; align-items: center; gap: 6px; letter-spacing: -.9px; }
+.vintraAdminHero h1 > span:last-child { color: var(--vd-muted); font-weight: 450; }
+.vdLogo, .vdBot, .vdSymbol, .vdAvatar { display: inline-grid; place-items: center; flex: none; }
+.vdLogo { width: 36px; height: 36px; color: #68f3d6; background: #102c40; border-radius: 11px; margin-right: 5px; font-size: 20px; }
+.vintraAdminHeroActions .vintraAdminButton { border-radius: 9px; font-size: 13px; font-weight: 600; padding: 9px 13px; text-decoration: none; }
+.vintraAdminShell .vintraAdminTabs { margin: 0 0 21px; gap: 14px; border-bottom: 1px solid var(--vd-line); padding: 0; display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.vintraAdminShell .vintraAdminTab { color: var(--vd-muted); font-weight: 600; font-size: 14px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; flex: none; background: transparent; padding: 10px 9px 13px; box-shadow: none; }
+.vintraAdminShell .vintraAdminTab.active { color: var(--admin-accent); border-color: currentColor; }
+.vdDesk { display: grid; grid-template-columns: clamp(236px,21%,310px) minmax(0,1fr); align-items: start; gap: 20px; color: var(--vd-ink); font-size: 14px; line-height: 1.48; }
+.vdDesk * { min-width: 0; }
+.vdDesk :is(h2,h3,p) { margin: 0; overflow-wrap: anywhere; }
+.vdDesk h2 { font-size: 18px; letter-spacing: -.55px; line-height: 1.25; }
+.vdDesk h3 { font-size: 20px; letter-spacing: -.55px; }
+.vdDesk p, .vdDesk small { color: var(--vd-muted); }
+.vdDesk button, .vdDesk select { cursor: pointer; }
+.vdDesk :is(button,input,textarea,select) { font-family: inherit; }
+.vdDesk button:disabled { cursor: default; opacity: .58; }
+.vdDesk svg { flex: none; }
+.vdRow, .vdIdentity, .vdActions, .vdToolbar, .vdSteps, .vdSubnav, .vdAccess, .vdPicker, .vdSearch, .vdClient, .vdChips, .vdTest header, .vdTest form, .vdFilter, .vdModes { display: flex; align-items: center; gap: 10px; }
+.vdRow, .vdToolbar { justify-content: space-between; flex-wrap: wrap; }
+.vdDirectory, .vdMain { border-radius: 18px; border: 1px solid var(--vd-line); background: var(--admin-surface); box-shadow: 0 4px 16px #102b4005; }
+.vdDirectory { padding: 18px 12px 12px; position: sticky; top: 12px; }
+.vdDirectory .vdRow { margin: 0 7px 16px; }
+.vdDirectory .vdRow span, .vdTier, .vdAccess { font-size: 12px; font-weight: 650; border-radius: 99px; padding: 4px 10px; background: var(--vd-wash); color: var(--vd-muted); }
+.vdSearch { border-radius: 10px; padding: 0 10px; background: var(--vd-wash); border: 1px solid var(--vd-line); color: var(--vd-muted); }
+.vdSearch input, .vdTest input { width: 100%; border: 0; outline: none !important; color: var(--vd-ink); background: transparent; padding: 12px 0; font-size: 14px; }
+.vdSearch:focus-within, .vdTest form:focus-within { outline: 2px solid var(--admin-accent); }
+.vdFilter, .vdSteps, .vdModes { background: var(--vd-wash); padding: 4px; border-radius: 10px; gap: 3px; }
+.vdFilter { margin: 12px 0; }
+.vdDesk :is(.vdFilter,.vdSteps,.vdModes) button { border: 0; background: transparent; flex: 1 1 auto; font-size: 12.5px; line-height: 1.3; color: var(--vd-muted); padding: 9px 5px; border-radius: 7px; font-weight: 600; }
+.vdDesk :is(.vdFilter,.vdSteps,.vdModes) button[aria-pressed=true] { color: var(--vd-ink); background: var(--admin-surface); box-shadow: 0 1px 4px #132a3a22; }
+.vdClients { display: grid; gap: 4px; max-height: calc(100dvh - 210px); overflow-y: auto; scrollbar-width: thin; }
+.vdClient { width: 100%; padding: 12px 10px; text-align: left; background: transparent; border: 1px solid transparent; color: var(--vd-ink); border-radius: 12px; }
+.vdClient:hover, .vdSecondary:hover, .vdSubnav button:hover { background: var(--vd-wash); }
+.vdClient[aria-pressed=true] { background: var(--vd-highlight); border-color: color-mix(in srgb,var(--admin-accent) 25%, transparent); }
+.vdClient span:nth-child(2) { flex: 1; }
+.vdClient :is(strong,small), .vdTest header small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vdClient strong { font-size: 14px; font-weight: 650; letter-spacing: -.2px; }
+.vdClient small { font-size: 12px; margin-top: 4px; }
+.vdClient > svg { color: var(--vd-muted); }
+.vdClient .vdGranted, .vdAccess.on { color: var(--admin-accent); }
+.vdAvatar { width: 36px; height: 36px; background: var(--vd-wash); border-radius: 10px; color: var(--vd-muted); font-weight: 700; font-size: 13px; }
+.vdClient[aria-pressed=true] .vdAvatar, .vdIdentity .vdAvatar { background: #143447; color: #b4fcea; }
+.vdClient:nth-child(3n + 2):not([aria-pressed=true]) .vdAvatar { color: #5253a8; background: #eeecff; }
+.vdClient:nth-child(3n + 3):not([aria-pressed=true]) .vdAvatar { color: #855628; background: #fff0db; }
+.vdClientHeader { padding: 24px 26px 0; border-bottom: 1px solid var(--vd-line); }
+.vdIdentity { gap: 14px; margin-bottom: 18px; }
+.vdIdentity .vdAvatar { width: 48px; height: 48px; font-size: 16px; border-radius: 14px; }
+.vdIdentity h2 { font-size: 23px; letter-spacing: -.8px; }
+.vdIdentity p { font-size: 13px; margin-top: 3px; }
+.vdTier { margin-left: auto; border: 1px solid var(--vd-line); display: inline-flex; align-items: center; gap: 5px; flex: none; color: var(--vd-ink); padding: 6px 12px; }
+.vdSubnav { gap: 18px; }
+.vdSubnav button { background: none; padding: 10px 2px 13px; color: var(--vd-muted); display: flex; gap: 7px; align-items: center; font-size: 14px; font-weight: 600; border: 0; border-bottom: 2px solid transparent; }
+.vdSubnav button[aria-pressed=true] { color: var(--admin-accent); border-bottom-color: currentColor; }
+.vdAccess { gap: 5px; margin-bottom: 8px; }
+.vdAccess.on, .vdSymbol { background: var(--vd-highlight); }
+.vdActions { flex-wrap: wrap; gap: 8px; }
+.vdToolbar { padding: 14px 26px; border-bottom: 1px solid var(--vd-line); position: sticky; top: 0; z-index: 2; background: var(--admin-surface); }
+.vdPicker { max-width: 100%; color: var(--admin-accent); }
+.vdPicker select { max-width: 210px; border: 0; color: var(--vd-ink); background: var(--admin-surface); padding: 8px 0; font-weight: 650; font-size: 14px; }
+.vdPrimary, .vdSecondary, .vdText { border-radius: 9px; border: 1px solid transparent; font-weight: 650; padding: 10px 14px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.vdPrimary { background: var(--app-primary); color: var(--app-primary-text); }
+.vdPrimary:hover:not(:disabled) { filter: brightness(.92); }
+.vdSecondary { background: var(--admin-surface); border-color: var(--vd-line); color: var(--vd-ink); }
+.vdText { background: transparent; color: var(--vd-muted); padding-inline: 4px; }
+.vdStudio { display: grid; grid-template-columns: minmax(0,1fr) minmax(298px,38%); align-items: start; gap: 26px; padding: 24px 26px 30px; }
+.vdEditor fieldset { margin: 22px 0 0; padding: 0; border: 0; display: grid; gap: 16px; justify-items: start; }
+.vdEditor fieldset p { margin-top: -12px; font-size: 13px; }
+.vdEditor label, .vdAccount label:not(.vintraAdminConfirmRow), .vdEditor details { display: grid; width: 100%; font-size: 13px; font-weight: 600; gap: 6px; }
+.vdEditor details summary { cursor: pointer; margin-bottom: 10px; }
+.vdEditor :is(input:not([type=checkbox]),textarea,select), .vdAccount input:not([type=checkbox]) { width: 100%; border: 1px solid var(--vd-line); border-radius: 10px; background: var(--admin-surface); padding: 11px 13px; color: var(--vd-ink); font-size: 14px; line-height: 1.5; font-weight: 400; resize: vertical; }
+.vdEditor .vdToggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.vdToggle input { appearance: none; cursor: pointer; flex: none; margin: 0; width: 39px; padding: 3px; border: 0; background: #8798a6; border-radius: 20px; }
+.vdToggle input::after { content: ''; display: block; height: 16px; width: 16px; background: white; border-radius: 50%; }
+.vdToggle input:checked { background: #087f70; }
+.vdToggle input:checked::after { margin-left: auto; }
+.vdTest { border-radius: 16px; border: 1px solid var(--vd-line); overflow: hidden; position: sticky; top: 84px; background: var(--vd-wash); }
+.vdTest header { padding: 18px; background: linear-gradient(110deg,#102d42,#14575b); color: white; }
+.vdBot { width: 36px; height: 36px; border-radius: 12px; background: #ffffff20; color: #8fffe2; font-size: 19px; }
+.vdTest header small { color: #d0ebe9; margin-top: 2px; }
+.vdTest header button, .vdTest form button { display: grid; place-items: center; font-size: 17px; padding: 9px; border: 0; background: #ffffff14; color: white; border-radius: 10px; margin-left: auto; }
+.vdModes { margin: 10px 12px 0; border: 1px solid var(--vd-line); }
+.vdThread { display: flex; flex-direction: column; gap: 12px; padding: 18px 14px; height: clamp(235px,34vh,420px); overflow-y: auto; }
+.vdBubble { display: block; width: fit-content; align-self: flex-start; max-width: 92%; padding: 11px 14px; border-radius: 14px 14px 14px 3px; color: var(--vd-ink); background: var(--admin-surface); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 4px #102d4210; }
+.vdBubble.user { align-self: flex-end; color: white; background: #087f70; border-radius: 14px 14px 3px; }
+.vdSuggestions, .vdChips { display: flex; align-items: start; gap: 6px; flex-wrap: wrap; }
+.vdSuggestions button, .vdChips button { border-radius: 18px; border: 1px solid var(--vd-line); padding: 8px 11px; font-size: 12px; color: var(--admin-accent); background: var(--admin-surface); overflow-wrap: anywhere; }
+.vdSuggestions button:hover, .vdChips button:hover { border-color: currentColor; }
+.vdTest form { padding: 5px 6px 5px 14px; margin: 0 12px; background: var(--admin-surface); border: 1px solid var(--vd-line); border-radius: 12px; }
+.vdTest form button { background: var(--app-primary); color: var(--app-primary-text); }
+.vdTest > small { display: block; padding: 11px 16px 14px; font-size: 11.5px; }
+.vdLock, .vdPlan, .vdAccount { padding: 28px; display: grid; gap: 16px; justify-items: start; }
+.vdAccount { grid-template-columns: minmax(0,1fr); justify-items: stretch; }
+.vdLock { text-align: center; justify-items: center; padding: 62px 20px 80px; }
+.vdLock p { max-width: 395px; }
+.vdLock .vdActions { justify-content: center; }
+.vdSymbol { width: 62px; height: 62px; border-radius: 20px; color: var(--admin-accent); font-size: 26px; }
+.vdPlans { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; width: 100%; }
+.vdPlans button { display: grid; gap: 9px; padding: 20px 14px; text-align: left; background: var(--admin-surface); color: var(--vd-muted); border-radius: 15px; border: 1px solid var(--vd-line); font-size: 13px; }
+.vdPlans strong { font-size: 18px; display: flex; color: var(--vd-ink); justify-content: space-between; }
+.vdPlans button[aria-pressed=true] { border-color: var(--admin-accent); box-shadow: inset 0 0 0 1px var(--admin-accent); background: var(--vd-highlight); }
+.vdPlans small { font-weight: 700; }
+.vdDesk [role=alert] { color: var(--admin-danger-text); }
+.vintraAdminShell .vintraAdminBanner { position: fixed; inset: auto 16px 16px auto; max-width: min(480px,calc(100vw - 32px)); z-index: 10; }
+.vintraAdminBanner button { color: inherit; background: none; border: 0; cursor: pointer; }
+@container desk (max-width: 970px) {
+  .vdDesk { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .vdDirectory { position: static; display: grid; grid-template-columns: 1fr 1fr; padding: 12px; gap: 10px; }
+  .vdDirectory .vdRow { display: none; }
+  .vdFilter { margin: 0; }
+  .vdClients { grid-column: 1/-1; display: flex; overflow-x: auto; }
+  .vdClient { flex: none; width: 208px; }
+}
+@container desk (max-width: 700px) {
+  .vdStudio, .vdPlans { grid-template-columns: minmax(0,1fr); }
+  .vdDesk .vdStudio, .vdAccount, .vdPlan { padding: 15px; }
+  .vdToolbar { padding: 10px 14px; position: static; }
+  .vdClientHeader { padding: 17px 14px 0; }
+  .vdIdentity h2 { font-size: 18px; }
+  .vdIdentity { gap: 9px; }
+  .vdIdentity .vdAvatar { display: none; }
+  .vdAccess { order: -1; }
+  .vdDirectory { grid-template-columns: minmax(0,1fr); }
+  .vdSubnav { width: 100%; justify-content: space-between; gap: 4px; }
+  .vdSubnav button { font-size: 13px; gap: 4px; }
+  .vintraAdminShell .vintraAdminHero { align-items: flex-start; }
+  .vintraAdminShell .vintraAdminTabs { gap: 6px; margin-bottom: 14px; }
+  .vintraAdminHeroActions .vintraAdminButton, .vdPrimary, .vdSecondary { font-size: 12px; padding: 9px; }
+  .vdTest { position: static; }
+  .vdStep, .vdSteps button { overflow-wrap: anywhere; }
+  .vdAccount .vintraAdminTwoCol { grid-template-columns: minmax(0,1fr); }
+}

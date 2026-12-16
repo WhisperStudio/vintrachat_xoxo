@@ -4,10 +4,6 @@ service cloud.firestore {
     function verified() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
-    function globalAdmin() {
-      return verified() && (request.auth.token.get('superAdmin', false) == true
-        || request.auth.token.get('email', '') == 'vintrastudio@gmail.com');
-    }
     function business(bid) { return get(/databases/$(database)/documents/businesses/$(bid)).data; }
     function membership(bid) { return get(/databases/$(database)/documents/businesses/$(bid)/users/$(request.auth.uid)).data; }
     function hasMember(bid) { return exists(/databases/$(database)/documents/businesses/$(bid)/users/$(request.auth.uid)); }
@@ -23,7 +19,7 @@ service cloud.firestore {
     }
     function paidTeamAccess(bid) {
       let billing = business(bid).get('billing', {});
-      return (!billing.keys().hasAny(['subscriptionId'])
+      return business(bid).get('manualPlan', '') in ['pro', 'business'] || (!billing.keys().hasAny(['subscriptionId'])
         && business(bid).get('chatWidgetConfig', {}).get('plan', 'free') in ['pro', 'business']) || (
         billing.get('status', '') in ['active', 'trialing']
         && billing.get('plan', 'free') in ['pro', 'business']
@@ -40,7 +36,7 @@ service cloud.firestore {
         && before.get('billingCycle', 'monthly') == after.get('billingCycle', 'monthly');
     }
     match /businesses/{bid} {
-      allow read: if member(bid) || globalAdmin();
+      allow read: if member(bid);
       // Ownership, billing and membership creation are server operations only.
       allow create, delete: if false;
       allow update: if
@@ -55,15 +51,15 @@ service cloud.firestore {
             || exists(/databases/$(database)/documents/businesses/$(bid)/chatWidgets/$(request.resource.data.chatWidgetKey)))
           && unchangedPlan(resource.data.get('chatWidgetConfig', {}), request.resource.data.get('chatWidgetConfig', {})));
       match /users/{uid} {
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         allow write: if false;
       }
       match /invitations/{iid} {
-        allow read: if manager(bid) || globalAdmin();
+        allow read: if manager(bid);
         allow write: if false;
       }
       match /chatWidgets/{wid} {
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         // Only the original legacy widget can be materialized client-side.
         // Additional widgets are created through the server's atomic quota check.
         allow create: if manager(bid) && wid == business(bid).get('chatWidgetKey', '')
@@ -84,7 +80,7 @@ service cloud.firestore {
             && after.removeAll([after[after.size() - 1]]) == before
             && after[after.size() - 1].role in ['support', 'system']);
         }
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         allow create: if false;
         allow update: if staff(bid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -94,15 +90,15 @@ service cloud.firestore {
         allow delete: if staff(bid);
       }
       match /aiChatLogs/{cid} {
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         allow write: if false;
       }
       match /supportTasks/{tid} {
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         allow write: if staff(bid);
       }
       match /feedback/{fid} {
-        allow read: if member(bid) || globalAdmin();
+        allow read: if member(bid);
         allow write: if false;
       }
     }

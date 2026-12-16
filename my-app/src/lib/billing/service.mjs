@@ -3,6 +3,15 @@ import { PLANS, paidPlan, validCycle, priceKey, effectivePlan, subscriptionEntit
 import { usageDay } from './usage.mjs';
 import { accessRole } from '../access/service.mjs';
 
+export function applyTeamLimit(tx, members, ownerId, plan) {
+  const eligible = members.filter(m => m.id !== ownerId && !m.data().deletionPending && (m.data().status === 'active' || m.data().billingDisabled))
+    .sort((a, b) => (a.data().createdAt?.toMillis?.() || 0) - (b.data().createdAt?.toMillis?.() || 0) || a.id.localeCompare(b.id));
+  eligible.forEach((member, index) => {
+    const allowed = index < PLANS[plan].members - 1;
+    tx.update(member.ref, { status: allowed ? 'active' : 'disabled', billingDisabled: !allowed });
+  });
+}
+
 export class BillingError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -78,16 +87,11 @@ export function createBillingService({ db, stripe, origin, portalConfiguration }
       const existingId = account.data()?.subscriptionId;
       // Ignore deletion/updates for an older, replaced subscription.
       if (existingId && existingId !== subscription.id && ['canceled', 'incomplete_expired'].includes(subscription.status)) return;
+      const plan = effectivePlan({ manualPlan: business.data().manualPlan, billing: { ...billing, subscriptionId: subscription.id } });
       tx.update(ref, { billing: { ...billing, subscriptionId: subscription.id, updatedAt: new Date() },
-        'chatWidgetConfig.plan': billing.plan, 'chatWidgetConfig.billingCycle': billing.cycle, updatedAt: new Date() });
-      for (const widget of widgets.docs) tx.update(widget.ref, { 'config.plan': billing.plan, 'config.billingCycle': billing.cycle });
-      const ownerId = business.data().ownerId;
-      const eligible = members.docs.filter(m => m.id !== ownerId && (m.data().status === 'active' || m.data().billingDisabled))
-        .sort((a, b) => (a.data().createdAt?.toMillis?.() || 0) - (b.data().createdAt?.toMillis?.() || 0) || a.id.localeCompare(b.id));
-      eligible.forEach((member, index) => {
-        const allowed = index < PLANS[billing.plan].members - 1;
-        tx.update(member.ref, { status: allowed ? 'active' : 'disabled', billingDisabled: !allowed });
-      });
+        'chatWidgetConfig.plan': plan, 'chatWidgetConfig.billingCycle': billing.cycle, updatedAt: new Date() });
+      for (const widget of widgets.docs) tx.update(widget.ref, { 'config.plan': plan, 'config.billingCycle': billing.cycle });
+      applyTeamLimit(tx, members.docs, business.data().ownerId, plan);
       tx.set(accountRef(id), { subscriptionId: subscription.id, status: subscription.status }, { merge: true });
     });
     return billing;
@@ -162,7 +166,7 @@ export function createBillingService({ db, stripe, origin, portalConfiguration }
   async function status(actor, { businessId: id }) {
     const { business, canManage } = await authorize(actor, id, false);
     const usage = await businessRef(id).collection('billingUsage').doc(usageDay()).get();
-    return { plan: effectivePlan(business), billing: business.billing || null, canManage,
+    return { plan: effectivePlan(business), manualPlan: business.manualPlan || null, billing: business.billing || null, canManage,
       usage: usage.data() || { conversations: 0, messages: 0 } };
   }
   async function manage(actor, { businessId: id, language, cancel = false }) {

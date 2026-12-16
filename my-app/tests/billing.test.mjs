@@ -93,6 +93,19 @@ test('a success URL alone cannot grant paid access or confirm another customer p
   await assert.rejects(service.confirm(actor, { businessId: 'b1', sessionId: session.id }), { status: 403 });
   assert.equal((await db.doc('businesses/b1').get()).data().chatWidgetConfig.plan, 'free');
 });
+test('manual Enterprise survives confirmation and Stripe webhooks for a paid Pro plan', async () => {
+  await service.checkout(actor, { businessId: 'b1', plan: 'pro', cycle: 'monthly' });
+  const session = state.sessions.get('cs_test_1');
+  Object.assign(session, { status: 'complete', payment_status: 'paid', subscription: 'sub_test' });
+  state.subscriptions.set('sub_test', subscription());
+  await db.doc('businesses/b1').update({ manualPlan: 'business' });
+  await service.confirm(actor, { businessId: 'b1', sessionId: session.id });
+  await service.webhook({ data: { object: subscription() } });
+  const data = (await db.doc('businesses/b1').get()).data();
+  assert.equal(data.billing.plan, 'pro');
+  assert.equal(data.chatWidgetConfig.plan, 'business');
+  assert.equal(effectivePlan(data), 'business');
+});
 test('paid confirmation, replayed webhooks, cancellation, team downgrade and reactivation', async () => {
   await service.checkout(actor, { businessId: 'b1', plan: 'pro', cycle: 'monthly' });
   const session = state.sessions.get('cs_test_1');

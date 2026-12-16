@@ -1556,3 +1556,11 @@
 .adminQuickLinks button { position: relative; isolation: isolate; overflow: hidden; }
 .adminQuickLinks button::after { content: ''; position: absolute; z-index: -1; pointer-events: none; width: 140px; height: 140px; right: -60px; bottom: -85px; background: url('/images/quiet-arcs.svg') center / contain no-repeat; opacity: .24; }
 .adminQuickLinks button:nth-child(2)::after { left: -72px; right: auto; bottom: auto; top: -88px; transform: rotate(180deg); }
+
+#vintra-access { grid-column: 1/-1; display: flex; align-items: center; flex-wrap: wrap; gap: 18px; scroll-margin-top: 100px; }
+#vintra-access .adminSettingsSectionHeader { flex: 1 1 310px; }
+#vintra-access :is(h2,strong) { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+#vintra-access strong { font-size: 13px; color: var(--admin-accent); }
+#vintra-access p { margin: 0; max-width: 74ch; }
+#vintra-access [role=switch] { padding: 12px; border: 1px solid var(--admin-border); border-radius: 10px; font-size: 13px; font-weight: 600; background: var(--admin-bg); color: var(--admin-text); cursor: pointer; }
+#vintra-access [role=switch][aria-checked=true] { background: var(--admin-accent-soft); }

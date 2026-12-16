@@ -114,10 +114,10 @@ test('public contact sharing and support are independent, and prices survive con
 });
 
 test('the real chat prompt includes product-specific facts, scope reasoning and contact policy', () => {
-  const file = fs.readFileSync(new URL('../src/app/api/widget/chat/route.ts', import.meta.url), 'utf8');
+  const file = fs.readFileSync(new URL('../src/lib/chat-prompt.ts', import.meta.url), 'utf8');
   const source = ts.createSourceFile('chat.ts', file, ts.ScriptTarget.Latest, true);
   const node = source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'buildPrompt');
-  const js = ts.transpileModule(node.getText(source), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+  const js = ts.transpileModule(node.getText(source).replace(/^export /, ''), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   const build = vm.runInNewContext(js + '\nbuildPrompt', { buildAnswerPolicy });
   const prompt = build({ businessName: 'Salon', businessContext: 'Hair salon', knowledgeBase: { websiteUrls: [], uploadedDocuments: [], keyFAQs: [], pricing: 'Haircut: 499 NOK per visit', notOffered: 'Vehicle repairs' }, faqSuggestions: [], conversationCards: [], supportKeywords: [], history: [{ role: 'user', text: 'Jeg vil ha en AI chatbot' }], message: 'Hva koster det?', humanSupportEnabled: false });
   assert.match(prompt, /Haircut: 499 NOK per visit/);
