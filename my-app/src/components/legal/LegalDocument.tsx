@@ -15,17 +15,23 @@ export type LegalSection = {
   bullets?: string[]
 }
 
+const documents = {
+  privacy: { href: '/policy', no: 'Personvern', en: 'Privacy policy', scene: 'lighthouse' },
+  cookies: { href: '/cookies', no: 'Cookies', en: 'Cookies', scene: 'cabin' },
+  terms: { href: '/terms', no: 'Vilkår', en: 'Terms of use', scene: 'sailboat' },
+} as const
+
 type Props = {
   language: VintraLanguage
-  documentType: 'privacy' | 'cookies'
+  documentType: keyof typeof documents
   lead: string
   sections: LegalSection[]
 }
 
 export default function LegalDocument({ language, documentType, lead, sections }: Props) {
   const no = language === 'no'
-  const privacy = documentType === 'privacy'
-  const title = privacy ? (no ? 'Personvern' : 'Privacy policy') : 'Cookies'
+  const current = documents[documentType]
+  const title = current[language]
   const contents = no ? 'På denne siden' : 'On this page'
   const [active, setActive] = useState(sections[0].id)
   const article = useRef<HTMLElement>(null)
@@ -63,7 +69,7 @@ export default function LegalDocument({ language, documentType, lead, sections }
   return (
     <main id="top" className={styles.document} lang={language}>
       <div className={styles.hero}>
-        <Coast lighthouse={privacy} />
+        <Coast scene={current.scene} />
         <div className={styles.wrap}>
           <Link className={styles.back} href="/"><FiArrowLeft />{no ? 'Til forsiden' : 'Back to home'}</Link>
           <h1>{title}</h1>
@@ -94,6 +100,11 @@ export default function LegalDocument({ language, documentType, lead, sections }
               </h2>
               <p>{body}</p>
               {bullets && <ul>{bullets.map(item => <li key={item}>{item}</li>)}</ul>}
+              {documentType === 'terms' && id === 'content' && (
+                <Link className={styles.reference} href="/policy">
+                  {no ? 'Slik behandler vi personopplysninger' : 'How we handle personal data'} <FiArrowUpRight />
+                </Link>
+              )}
               {id === 'providers' && (
                 <Link className={styles.reference} href="/cookies">
                   {no ? 'Les om cookies' : 'Read about cookies'} <FiArrowUpRight />
@@ -115,10 +126,9 @@ export default function LegalDocument({ language, documentType, lead, sections }
             </section>
           ))}
           <footer className={styles.footer}>
-            <Link href={privacy ? '/cookies' : '/policy'}>
-              {privacy ? 'Cookies' : no ? 'Personvern' : 'Privacy policy'}<FiArrowUpRight />
-            </Link>
-            <Link href="/terms">{no ? 'Vilkår' : 'Terms'}<FiArrowUpRight /></Link>
+            {Object.values(documents).filter(doc => doc !== current).map(doc => (
+              <Link key={doc.href} href={doc.href}>{doc[language]}<FiArrowUpRight /></Link>
+            ))}
             <a href="#top">{no ? 'Til toppen' : 'Back to top'}<FiArrowUp /></a>
           </footer>
         </article>

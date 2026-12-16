@@ -46,7 +46,31 @@ function Cabin() {
   )
 }
 
-export default function Coast({ lighthouse }: { lighthouse: boolean }) {
+function Sailboat() {
+  return (
+    <g transform="translate(545 324)">
+      <g stroke="#163d50" strokeWidth="3" strokeLinecap="round">
+        <path d="M0-12V-185M-77-35H0" />
+        <path d="M1-174 80-17" strokeWidth="1.3" />
+      </g>
+      <path d="M2-184v12l31-7Z" fill="#d9613f"/>
+      <path d="M-5-172Q-58-113-81-39H-5Z" fill="#fffcf1"/>
+      <path d="M-5-172Q-41-111-50-39H-81Q-58-113-5-172Z" fill="#dae7e8"/>
+      <path d="M6-149Q15-86 4-31L71-22Z" fill="#db6846"/>
+      <path d="M6-149Q35-84 31-27L4-31Q15-86 6-149Z" fill="#b44833"/>
+      <path d="M-59-13l12-13h41l16 13Z" fill="#fff8e5"/>
+      <path d="M-46-23h13v6h-18Zm17 0h13l3 6h-16Z" fill="#326073"/>
+      <path d="M-83-17Q5-11 90-21L66-3Q62 0 50 0H-61Q-75-2-83-17Z" fill="#143546"/>
+      <path d="M-80-14Q5-8 86-18" fill="none" stroke="#f1ae68" strokeWidth="3"/>
+      <path d="M-113 1h177m-159 8h56m31 0h42m-47 9h60m-106 7h48" fill="none" stroke="var(--sea)" strokeWidth="3" strokeLinecap="round"/>
+      <path d="M7 5h38m-36 8h22m-13 9h21" fill="none" stroke="#da694c" strokeWidth="3" opacity=".6"/>
+    </g>
+  )
+}
+
+export default function Coast({ scene }: { scene: 'lighthouse' | 'cabin' | 'sailboat' }) {
+  const sailing = scene === 'sailboat'
+  const headland = sailing ? 'translate(378) scale(.58 1)' : undefined
   return (
     <svg className={styles.coast} viewBox="0 0 900 380" aria-hidden="true" focusable="false">
       <defs>
@@ -59,7 +83,7 @@ export default function Coast({ lighthouse }: { lighthouse: boolean }) {
         </linearGradient>
       </defs>
 
-      <circle cx="477" cy="161" r="67" fill="var(--sun)" />
+      <circle cx={sailing ? 418 : 477} cy="161" r="67" fill="var(--sun)" />
       <path d="M305 174q16-9 29-5 19-18 42-1 37 0 62 8Zm184-56q24-7 38-6 10-10 23-8 17-27 45-2 22-5 45 9l19 4Zm237 26q32-10 44-10 13-18 39-10 21-27 43-6l48-8v32Z" fill="var(--sky)" opacity=".7"/>
       <g stroke="var(--birds)" strokeWidth="2.5" strokeLinecap="round" fill="none">
         <path d="M379 99q9 0 13 7 4-10 15-11m-61 36q6-1 10 4 3-7 9-8m54-49q6 0 10 5 2-6 9-7"/>
@@ -71,24 +95,26 @@ export default function Coast({ lighthouse }: { lighthouse: boolean }) {
       <path fill="var(--near)" d="m0 188 80 18 81-2 68 24 42 5 53 25 102 9 73-22 24-11 54-11 45 25 62-18 67-38 56 2 93-48v132H0Z"/>
       <path fill="url(#coast-sea)" d="M0 265h900v115H0Z"/>
       <path stroke="var(--sky)" strokeWidth="2" opacity=".75" d="M145 269h348m-43 7h75m-287 16h159m-42-8h76m-123 25h78m44-18h84m-207 38h104m-48 19h142m-50-29h85m-32 42h-75m95-20h69"/>
-      <path stroke="var(--sun)" opacity=".85" strokeWidth="3" d="M440 270h64m-31 5h38m-67 7h46m-25 6h33m-61 11h47m-33 6h58m-44 9h20m-45 10h36m-16 12h40"/>
+      <path transform={sailing ? 'translate(-59)' : undefined} stroke="var(--sun)" opacity=".85" strokeWidth="3" d="M440 270h64m-31 5h38m-67 7h46m-25 6h33m-61 11h47m-33 6h58m-44 9h20m-45 10h36m-16 12h40"/>
       <g fill="var(--trees)">
         <Pines x={712} y={241} count={32} step={6.3} height={57} rise={1.9}/>
-        <path d="m689 240 112-46 99-24v155H671Z"/>
+        <path d={sailing ? 'M689 240 801 194 900 170V294H675Z' : 'm689 240 112-46 99-24v155H671Z'}/>
       </g>
-      {lighthouse ? <Beacon /> : <Cabin />}
+      {scene === 'lighthouse' && <Beacon />}
+      {scene === 'cabin' && <Cabin />}
       <g fill="var(--rock)">
         <Pines x={735} y={245} count={18} step={10} height={116} rise={2.4}/>
-        <path d="m466 317 41-16 16-23 43-7 33-28 38-8 35 1 27 13 43-21 26-2 48-20 41 1 43-28v160l-265-12-78-9Z"/>
-        <path d="m385 322 14-7 18 1 15 7Zm46-19 18-6 12 6Z"/>
+        <path transform={headland} d="m466 317 41-16 16-23 43-7 33-28 38-8 35 1 27 13 43-21 26-2 48-20 41 1 43-28v160l-265-12-78-9Z"/>
+        <path transform={sailing ? 'translate(-38)' : undefined} d="m385 322 14-7 18 1 15 7Zm46-19 18-6 12 6Z"/>
       </g>
-      <path fill="var(--trees)" d="m486 311 35-32 47-8 31-28 43-6-30 15-11 18-57 16Zm133-29 32-38 19 2 27 5-39 6Zm71 5 70-51 49-16-29 30-31 4Z"/>
+      <path transform={headland} fill="var(--trees)" d="m486 311 35-32 47-8 31-28 43-6-30 15-11 18-57 16Zm133-29 32-38 19 2 27 5-39 6Zm71 5 70-51 49-16-29 30-31 4Z"/>
       <g fill="var(--ink)">
         <Pines x={797} y={298} count={9} step={16} height={183} rise={5}/>
-        <path d="m506 380 42-11 33-21 58-5 46-34 52-9 54-34 51 6 58-32v140Z"/>
+        <path d={sailing ? 'M598 380 646 362 694 356 733 318 775 300 805 275 851 268 900 240V380Z' : 'm506 380 42-11 33-21 58-5 46-34 52-9 54-34 51 6 58-32v140Z'}/>
         <path d="m0 269 138 14 44 28 94 12 42 24 82 33H0Z"/>
         <Pines x={106} y={293} count={12} step={13} height={92} rise={-3.7}/>
       </g>
+      {sailing && <Sailboat />}
     </svg>
   )
 }

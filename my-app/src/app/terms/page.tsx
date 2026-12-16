@@ -1,12 +1,11 @@
-import { Metadata } from 'next'
+import type { Metadata } from 'next'
 import TermsPageClient from './TermsPageClient'
-import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
-  title: 'Terms of use',
-  description: 'Information about the usage terms for the Vintra website and widget.',
+  title: 'Bruksvilkår',
+  description: 'Les om vilkårene for å bruke Vintra, ansvaret for eget innhold og hvordan du får hjelp.',
   alternates: {
-    canonical: `${siteConfig.url}/terms`,
+    canonical: '/terms',
   },
 }
 
