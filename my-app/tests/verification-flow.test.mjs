@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '../src/lib/cloudflare-models.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -40,6 +41,7 @@ function activation({ disabled = false, email = 'owner@example.test', expired = 
     },
   };
   const module = load('../src/lib/pending-auth.server.ts', {
+    '@/lib/cloudflare-models.mjs': { cloudflareSettings },
     'node:crypto': crypto,
     '@/lib/auth-records.server': { validRecord: (purpose, uid, data) => validAuthRecord('secret', purpose, uid, data) },
     '@/lib/firebase-admin': { adminDb: db, adminAuth: { getUser: async () => ({ email, disabled }), updateUser: async () => events.push('verified') } },

@@ -44,6 +44,8 @@ test('public translation rejects disabled languages and unauthorized requests be
   let cacheReads = 0
   const { POST } = compile('../src/app/api/widget/translate/route.ts', {
     'next/server': { NextResponse: { json: (body, init = {}) => ({ body, status: init.status || 200 }) } },
+    '@/lib/widget-builtin-translations.mjs': { getBuiltinWidgetTranslations },
+    '@/lib/cloudflare-ai.server': {},
     'node:crypto': {},
     '@/lib/widget.server': { getBusinessByWidgetKey: async () => ({ id: 'business', chatAssistantConfig: { localization: { enabled: false, defaultLanguage: 'no', allowedLanguages: ['no', 'de'] } } }) },
     '@/lib/widget-embed-token.server': { authorizeWidgetRequest: async () => ({ allowed: permitted, reason: 'Invalid origin' }) },
@@ -66,6 +68,7 @@ test('translations are reused and long customer text is stored as field values, 
   const assistant = { localization: { enabled: true, defaultLanguage: 'no', allowedLanguages: ['no', 'sv'] }, startCard: { text: longText } }
   const { POST } = compile('../src/app/api/widget/translate/route.ts', {
     'next/server': { NextResponse: { json: (body, init = {}) => ({ body, status: init.status || 200 }) } },
+    '@/lib/widget-builtin-translations.mjs': { getBuiltinWidgetTranslations },
     'node:crypto': { createHash },
     '@/lib/widget.server': { getBusinessByWidgetKey: async () => ({ id: 'business', chatAssistantConfig: assistant }), toPublicAssistantConfig: value => value, toPublicWidgetConfig: () => ({}) },
     '@/lib/widget-embed-token.server': { authorizeWidgetRequest: async () => ({ allowed: true }) },
@@ -73,12 +76,12 @@ test('translations are reused and long customer text is stored as field values, 
     '@/lib/server-rate-limit': { consumeServerRateLimit: async () => ({ allowed: true }) },
     '@/lib/firebase-admin': { adminDb: { collection: () => ({ doc: () => ({ get: async () => ({ exists: Boolean(stored), data: () => stored }), set: async value => { stored = value } }) }) } },
     '@/lib/widget-localization': localization, '@/lib/widget-ui-copy': { WIDGET_UI_COPY: ['Close'] },
-  }, {
-    process: { env: { GEMINI_API_KEY: 'test-key' } }, AbortSignal,
-    fetch: async (_url, options) => {
-      generated++
-      const strings = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text)
-      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(strings.map(text => 'SV: ' + text)) }] } }] }) }
+    '@/lib/cloudflare-ai.server': {
+      cloudflareConfigured: () => true,
+      runWorkersAI: async ({ input }) => {
+        generated++
+        return { translations: JSON.parse(input).map(text => 'SV: ' + text) }
+      },
     },
   })
   const request = { text: async () => JSON.stringify({ widgetKey: 'widget', language: 'sv' }) }
@@ -98,6 +101,7 @@ function hookHarness() {
     useRef(value) { const i = index++; return slots[i] ||= { current: value } },
     useState(value) { const i = index++; if (!(i in slots)) slots[i] = value; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next }] },
     useCallback(fn) { return fn },
+    useMemo(fn) { return fn() },
     useEffect(fn, deps) { const i = index++; const old = slots[i]; if (!old || deps.some((v, j) => v !== old.deps[j])) { old?.cleanup?.(); const entry = { deps }; slots[i] = entry; effects.push(() => { entry.cleanup = fn() }) } },
   }
   const { useWidgetTranslation } = compile('../src/components/chat/useWidgetTranslation.ts', {
@@ -108,7 +112,7 @@ function hookHarness() {
     fetch(_, options) { return new Promise(resolve => requests.push({ resolve, options })) },
   })
   return {
-    render(language, copy, widget = 'one') { index = 0; return useWidgetTranslation(language, copy, widget, 'token') },
+    render(language, copy, widget = 'one') { index = 0; return useWidgetTranslation(language, copy, widget, 'token', true, undefined, 'en') },
     commit() { while (effects.length) effects.shift()() },
     request() { for (const [id, fn] of timers) { timers.delete(id); fn() } return requests.at(-1) },
     async respond(request, translations, ok = true) { request.resolve({ ok, json: async () => ({ translations }) }); await new Promise(resolve => setImmediate(resolve)) },

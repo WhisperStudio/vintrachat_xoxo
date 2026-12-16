@@ -67,8 +67,10 @@ test('AI scan summary accepts evidenced text and falls back for invented numbers
   let data = { summary: { text: 'Builds websites for local businesses.', evidence: result.rawText }, offerings: [] };
   let fail = false;
   const { summarizeWebsiteScan } = loadTs('../src/lib/website-scan-summary.server.ts', {
-    process: { env: { GEMINI_API_KEY: 'test-only' } }, AbortSignal,
-    fetch: async () => { if (fail) throw Error('Timeout'); return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(data) }] } }] }) }; },
+    require: () => ({
+      cloudflareConfigured: () => true,
+      runWorkersAI: async () => { if (fail) throw Error('Timeout'); return data; },
+    }),
   });
   const summarized = await summarizeWebsiteScan(result);
   assert.equal(summarized.autofill.businessProfile.shortDescription, data.summary.text);

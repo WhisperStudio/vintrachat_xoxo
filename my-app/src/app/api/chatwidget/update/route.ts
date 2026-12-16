@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import { verifyActiveUserToken } from '@/lib/verified-auth.server'
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
@@ -37,8 +38,7 @@ function corsHeaders(origin?: string | null) {
 function buildDefaultAssistantConfig(businessName = '') {
   return {
     enabled: true,
-    provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
+    ...cloudflareSettings(),
     strictContextOnly: true,
     strictness: 'balanced',
     systemPrompt:
@@ -148,8 +148,7 @@ function normalizeAssistantConfig(body: AssistantConfigBody, businessName = '') 
       ? Math.max(1, Math.min(12, Math.floor(Number(body.conversationCardsLimit))))
       : defaults.conversationCardsLimit,
     enabled: typeof body.enabled === 'boolean' ? body.enabled : defaults.enabled,
-    provider: typeof body.provider === 'string' ? body.provider : defaults.provider,
-    model: typeof body.model === 'string' ? body.model : defaults.model,
+    ...cloudflareSettings(body.model),
     strictContextOnly:
       typeof body.strictContextOnly === 'boolean' ? body.strictContextOnly : defaults.strictContextOnly,
     strictness: typeof body.strictness === 'string' ? body.strictness : defaults.strictness,

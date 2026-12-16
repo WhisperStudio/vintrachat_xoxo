@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '../src/lib/cloudflare-models.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -69,7 +70,7 @@ test('removing a module disables only that feature and re-adding requires a new 
 });
 
 test('legacy assistants preserve enabled modules and do not receive false new-design warnings', () => {
-  const old = { humanSupportEnabled: true, faqSuggestionsEnabled: true, localization: { enabled: true }, knowledgeBase: { pricing: 'Haircut 500 NOK' } };
+  const old = { provider: 'previous', model: 'legacy', humanSupportEnabled: true, faqSuggestionsEnabled: true, localization: { enabled: true }, knowledgeBase: { pricing: 'Haircut 500 NOK' } };
   assert.ok(getActiveStudioModules(old, { reviewsEnabled: true }).includes('support'));
   assert.ok(getActiveStudioModules(old, { reviewsEnabled: true }).includes('pricing'));
   assert.equal(getPendingStudioDesign(old, { reviewsEnabled: true }).length, 0);
@@ -99,7 +100,7 @@ test('module state accepts only known IDs and survives the server normalizer', (
   const file = fs.readFileSync(new URL('../src/app/api/chatwidget/update/route.ts', import.meta.url), 'utf8');
   const ast = ts.createSourceFile('route.ts', file, ts.ScriptTarget.Latest, true);
   const declarations = ast.statements.filter(node => ts.isFunctionDeclaration(node) && ['buildDefaultAssistantConfig', 'normalizeAssistantConfig'].includes(node.name?.text));
-  const context = vm.createContext({ normalizeStudioModules, normalizeLocalization: value => value, normalizeConversationCards: value => value });
+  const context = vm.createContext({ cloudflareSettings, normalizeStudioModules, normalizeLocalization: value => value, normalizeConversationCards: value => value });
   vm.runInContext(ts.transpileModule(declarations.map(node => node.getText(ast)).join('\n') + '\nthis.normalize = normalizeAssistantConfig;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const saved = context.normalize({ studio: { version: 1, added: ['support'], configured: ['company'], designReviewed: [] } });
   assert.deepEqual(saved.studio, { version: 1, added: ['support'], configured: ['company'], designReviewed: [] });
@@ -110,7 +111,7 @@ test('both account creation paths start with only mandatory modules', () => {
     const file = fs.readFileSync(new URL(path, import.meta.url), 'utf8');
     const ast = ts.createSourceFile(path, file, ts.ScriptTarget.Latest, true);
     const fn = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'buildDefaultAssistantConfig');
-    const context = vm.createContext({ createFreshStudioAssistant, defaultConversationCards: [] });
+    const context = vm.createContext({ cloudflareSettings, createFreshStudioAssistant, defaultConversationCards: [] });
     vm.runInContext(ts.transpileModule(fn.getText(ast) + '\nthis.build = buildDefaultAssistantConfig;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
     assert.deepEqual(getActiveStudioModules(context.build('Example', 'test@example.test'), {}), ['company', 'chat', 'personality']);
   }
@@ -120,10 +121,12 @@ test('loading a legacy account does not inject fresh module metadata or restart 
   const file = fs.readFileSync(new URL('../src/lib/auth.service.ts', import.meta.url), 'utf8');
   const ast = ts.createSourceFile('auth.service.ts', file, ts.ScriptTarget.Latest, true);
   const functions = ast.statements.filter(node => ts.isFunctionDeclaration(node) && ['buildDefaultAssistantConfig', 'mergeAssistantConfig'].includes(node.name?.text));
-  const context = vm.createContext({ createFreshStudioAssistant, defaultConversationCards: [], normalizeConversationCards: value => value || [] });
+  const context = vm.createContext({ cloudflareSettings, createFreshStudioAssistant, defaultConversationCards: [], normalizeConversationCards: value => value || [] });
   vm.runInContext(ts.transpileModule(functions.map(node => node.getText(ast)).join('\n') + '\nthis.merge = mergeAssistantConfig;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const old = { humanSupportEnabled: true, faqSuggestionsEnabled: true, businessContext: 'Approved facts', knowledgeBase: { pricing: 'Approved prices' } };
   const loaded = context.merge(old, old);
+  assert.equal(loaded.provider, 'cloudflare');
+  assert.equal(loaded.model, cloudflareSettings().model);
   assert.equal(loaded.studio, undefined);
   assert.equal(loaded.setupCompleted, undefined);
   assert.equal(loaded.humanSupportEnabled, true);

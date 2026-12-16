@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import { customerErrorMessage, reportCustomerError } from '@/lib/customer-errors'
 import { createFreshStudioAssistant } from '@/lib/studio-modules.mjs'
 import { accessRequest } from '@/lib/access-client';
@@ -260,8 +261,7 @@ function buildDefaultWidgetConfig(businessName: string): ChatWidgetConfig {
 function buildDefaultAssistantConfig(): ChatAssistantConfig {
   return createFreshStudioAssistant({
     enabled: true,
-    provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
+    ...cloudflareSettings(),
     strictContextOnly: true,
     strictness: 'balanced',
     systemPrompt:
@@ -464,10 +464,7 @@ function mergeAssistantConfig(
     ),
     enabled:
       overrideConfig.enabled ?? baseConfig.enabled ?? defaults.enabled,
-    provider:
-      overrideConfig.provider || baseConfig.provider || defaults.provider,
-    model:
-      overrideConfig.model || baseConfig.model || defaults.model,
+    ...cloudflareSettings(overrideConfig.model || baseConfig.model),
     strictContextOnly:
       overrideConfig.strictContextOnly ?? baseConfig.strictContextOnly ?? defaults.strictContextOnly,
     systemPrompt:

@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import { createFreshStudioAssistant } from '@/lib/studio-modules.mjs'
 import { validRecord } from '@/lib/auth-records.server'
 import crypto from 'node:crypto'
@@ -126,8 +127,7 @@ function buildDefaultWidgetConfig(businessName: string): ChatWidgetConfig {
 function buildDefaultAssistantConfig(businessName: string, email: string): ChatAssistantConfig {
   return createFreshStudioAssistant({
     enabled: true,
-    provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
+    ...cloudflareSettings(),
     strictContextOnly: true,
     strictness: 'balanced',
     systemPrompt:

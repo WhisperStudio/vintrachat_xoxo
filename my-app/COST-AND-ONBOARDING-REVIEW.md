@@ -3,7 +3,7 @@
 ## Endret
 
 - «Min bedrift» starter med navn og nettsideimport. Bransje er valgfritt. Sammendrag og noen få valg vises først, detaljfeltene kan åpnes ved behov. Priser, vilkår og booking kan gjennomgås senere i egne moduler.
-- Skanneren kan bruke én Gemini-forespørsel til et kort bedriftsutkast. Maksimalt 28 000 kildetegn, 1 024 utdatatokens og 20 sekunder. Manglende nøkkel, feil, ugyldig JSON eller manglende kildebelegg gir vanlig skannerresultat. Originale tilbud og priser beholdes. Sammendraget må fortsatt vurderes av bedriften.
+- Skanneren kan bruke én forespørsel til Cloudflare Workers AI til et kort bedriftsutkast. Maksimalt 28 000 kildetegn, 1 024 utdatatokens og 20 sekunder. Manglende nøkkel, feil, ugyldig JSON eller manglende kildebelegg gir vanlig skannerresultat. Originale tilbud og priser beholdes. Sammendraget må fortsatt vurderes av bedriften.
 - Skanningen har et tidsbudsjett og maksimalt tre URL-forsøk per ønsket side. Råtekst sendes ikke tilbake som standard.
 - Widgetoppslaget leste tidligere hele `businesses` og ett widgetdokument per gjennomgått bedrift. Det bruker nå en indeksert `collectionGroup`-spørring og henter den aktuelle bedriften. Eldre widgets bruker en indeksert spørring på `chatWidgetKey`. Planbegrensningen beholdes; bedriftens widgetliste leses fortsatt for planer med antallsgrense.
 - Admin-chat bruker en sanntidslytter fremfor full listehenting hvert tredje sekund. Lytteren kobles fra når fanen er skjult. Oppgavelisten går fra 3 til 15 sekunder; brukere og anmeldelser fra 5 til 60 sekunder; invitasjoner fra 10 til 60 sekunder. Disse hentene hopper over skjulte faner.

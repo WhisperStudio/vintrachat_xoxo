@@ -1,3 +1,4 @@
+import { cloudflareSettings } from './cloudflare-models.mjs';
 import { mergeWebsiteKnowledge } from './studio-onboarding.mjs';
 
 export const STUDIO_MODULES = [
@@ -55,7 +56,7 @@ export function getStudioModuleState(assistant, settings = {}) {
 /** @template {Record<string, any>} T @param {T} assistant */
 export function createFreshStudioAssistant(assistant) {
   return {
-    ...assistant, setupCompleted: false, studio: normalizeStudioModules(null),
+    ...assistant, ...cloudflareSettings(assistant.model), setupCompleted: false, studio: normalizeStudioModules(null),
     humanSupportEnabled: false, contactSharing: { ...assistant.contactSharing, enabled: false },
     localization: { defaultLanguage: 'no', allowedLanguages: ['no'], ...assistant.localization, enabled: false },
     startCard: { ...assistant.startCard, text: '', enabled: false },

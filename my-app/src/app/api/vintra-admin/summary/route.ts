@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { requireVintraAdmin, VintraAdminAuthError } from '@/lib/vintra-admin.server'
-import { getAllowedGeminiModels, getGeminiModelCandidates } from '@/lib/gemini-models.server'
+import { runWorkersAI, WorkersAIError } from '@/lib/cloudflare-ai.server'
+import { CLOUDFLARE_MODELS, cloudflareSettings, modelCandidates, modelUsageKey } from '@/lib/cloudflare-models.mjs'
 
-type GeminiHealth = {
+type WorkersAIHealth = {
   status: 'online' | 'degraded' | 'offline'
   primaryModel: string
   activeFallbackModel: string | null
@@ -19,13 +20,6 @@ type GeminiHealth = {
     latencyMs?: number
     detail?: string
   }>
-}
-
-function normalizeGeminiModel(model: string | null | undefined) {
-  const value = String(model || '').trim()
-  const cleaned = value.startsWith('models/') ? value.slice('models/'.length) : value
-  const allowed = getAllowedGeminiModels()
-  return allowed.includes(cleaned) ? cleaned : 'gemini-2.5-flash-lite'
 }
 
 function toIso(value: any) {
@@ -51,99 +45,39 @@ function mapUsers(users: any[]) {
   })
 }
 
-async function checkGeminiModel(modelApiKey: string, model: string): Promise<{
-  status: 'online' | 'degraded' | 'offline'
-  model: string
-  latencyMs?: number
-  detail?: string
-}> {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 5000)
+type ModelCheck = WorkersAIHealth['fallbackModels'][number]
+
+// The dashboard polls every 30s. Reuse checks to avoid spending inference quota on polling.
+const recentChecks = new Map<string, { expires: number; check: Promise<ModelCheck> }>()
+
+async function probeModel(model: string): Promise<ModelCheck> {
   const started = Date.now()
-
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}?key=${modelApiKey}`,
-      { signal: controller.signal }
-    )
-
-    if (response.ok) {
-      return {
-        status: 'online' as const,
-        model,
-        latencyMs: Date.now() - started,
-      }
-    }
-
-    const errorText = await response.text().catch(() => '')
-    const errorSnippet = String(errorText || '').trim().slice(0, 240)
-
-    return {
-      status: 'degraded' as const,
-      model,
-      latencyMs: Date.now() - started,
-      detail: errorSnippet
-        ? `Gemini responded with ${response.status}: ${errorSnippet}`
-        : `Gemini responded with ${response.status}`,
-    }
+    const result = await runWorkersAI({
+      model, system: 'Return JSON with ok set to true.', input: 'Health check',
+      timeoutMs: 10_000, maxTokens: 32,
+      schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] },
+    })
+    if (result.ok !== true) throw new WorkersAIError(502, 'Invalid health check response')
+    return { model, status: 'online', latencyMs: Date.now() - started }
   } catch (error) {
     return {
-      status: 'offline' as const,
-      model,
-      detail: error instanceof Error ? error.message : 'Unknown Gemini error',
+      model, status: 'offline', latencyMs: Date.now() - started,
+      detail: error instanceof WorkersAIError ? error.message : 'Workers AI request timed out or failed',
     }
-  } finally {
-    clearTimeout(timeout)
   }
 }
 
-async function checkGeminiHealth(options?: {
-  primaryModelOverride?: string | null
-  strictModelOnly?: boolean
-}): Promise<GeminiHealth> {
-  const apiKey = process.env.GEMINI_API_KEY
-  const primaryModel = normalizeGeminiModel(
-    String(options?.primaryModelOverride || process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite').trim()
-  )
-  const strictModelOnly = Boolean(options?.strictModelOnly)
+async function checkWorkersAIHealth(primaryModel: string, strict: boolean): Promise<WorkersAIHealth> {
   const checkedAt = new Date().toISOString()
-  const fallbackModels = strictModelOnly
-    ? [primaryModel]
-    : await getGeminiModelCandidates(primaryModel, apiKey)
-
-  if (!apiKey) {
-    return {
-      status: 'offline',
-      primaryModel,
-      activeFallbackModel: null,
-      lastHealthyModel: null,
-      model: primaryModel,
-      checkedAt,
-      detail: 'Missing GEMINI_API_KEY',
-      uptimePercent: 0,
-      fallbackModels: fallbackModels.map((model) => ({
-        model,
-        status: 'offline' as const,
-        detail: 'Missing GEMINI_API_KEY',
-      })),
-    }
-  }
-
-  const modelChecks: Array<{
-    status: 'online' | 'degraded' | 'offline'
-    model: string
-    latencyMs?: number
-    detail?: string
-  }> = []
-  for (const model of fallbackModels) {
-    modelChecks.push(await checkGeminiModel(apiKey, model))
-  }
-
-  const primaryCheck = modelChecks[0] || {
-    status: 'offline' as const,
-    model: primaryModel,
-    detail: 'No Gemini models configured',
-  }
+  const modelChecks = await Promise.all(modelCandidates(primaryModel, strict).map(model => {
+    const cached = recentChecks.get(model)
+    if (!strict && cached && cached.expires > Date.now()) return cached.check
+    const check = probeModel(model)
+    recentChecks.set(model, { expires: Date.now() + 300_000, check })
+    return check
+  }))
+  const primaryCheck = modelChecks[0]
   const firstOnlineIndex = modelChecks.findIndex((entry) => entry.status === 'online')
   const recoveredWithFallback = firstOnlineIndex > 0
   const selectedCheck =
@@ -183,7 +117,7 @@ export async function GET(req: NextRequest) {
   try {
     const adminUser = await requireVintraAdmin(req)
     const requestedModelRaw = req.nextUrl.searchParams.get('model')?.trim() || null
-    const requestedModel = normalizeGeminiModel(requestedModelRaw)
+    const requestedModel = cloudflareSettings(requestedModelRaw || '').model
     const strictModelOnly =
       req.nextUrl.searchParams.get('strict') === '1' ||
       req.nextUrl.searchParams.get('strictModelOnly') === '1'
@@ -234,8 +168,10 @@ export async function GET(req: NextRequest) {
 
         const modelUsage = analytics.modelUsage || {}
         Object.entries(modelUsage).forEach(([key, value]) => {
-          aggregateAnalytics.modelUsage[key] =
-            (aggregateAnalytics.modelUsage[key] || 0) + Number(value || 0)
+          const model = CLOUDFLARE_MODELS.find(option => modelUsageKey(option.value) === key)?.value || key
+          if (typeof value === 'number') {
+            aggregateAnalytics.modelUsage[model] = (aggregateAnalytics.modelUsage[model] || 0) + value
+          }
         })
 
         return {
@@ -246,11 +182,12 @@ export async function GET(req: NextRequest) {
           widgetKey: String(data.chatWidgetKey || ''),
           plan: data.chatWidgetConfig?.plan || 'free',
           assistantEnabled: Boolean(data.chatAssistantConfig?.enabled),
-          assistantModel: String(data.chatAssistantConfig?.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite'),
+          assistantModel: cloudflareSettings(data.chatAssistantConfig?.model).model,
           assistantConfig: data.chatAssistantConfig
             ? {
                 enabled: Boolean(data.chatAssistantConfig.enabled),
-                model: String(data.chatAssistantConfig.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite'),
+                model: cloudflareSettings(data.chatAssistantConfig?.model).model,
+                forceSelectedModelOnly: Boolean(data.chatAssistantConfig.forceSelectedModelOnly),
                 systemPrompt: String(data.chatAssistantConfig.systemPrompt || ''),
                 businessContext: String(data.chatAssistantConfig.businessContext || ''),
                 restrictions: String(data.chatAssistantConfig.restrictions || ''),
@@ -302,10 +239,7 @@ export async function GET(req: NextRequest) {
 
     const totalUsers = businesses.reduce((sum, business) => sum + business.userCount, 0)
     const totalChats = businesses.reduce((sum, business) => sum + business.chatCount, 0)
-    const health = await checkGeminiHealth({
-      primaryModelOverride: requestedModel,
-      strictModelOnly,
-    })
+    const health = await checkWorkersAIHealth(requestedModel, strictModelOnly)
     const latestActivity = businesses
       .map((business) => business.lastChatAt)
       .filter(Boolean)

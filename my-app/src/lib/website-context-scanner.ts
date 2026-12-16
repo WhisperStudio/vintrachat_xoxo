@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import { cleanImportedKnowledge } from './website-knowledge.mjs'
 import * as cheerio from 'cheerio'
 import type {
@@ -67,7 +68,7 @@ export type WebsiteSetupRecommendation = {
     replyInUserLanguage: boolean
     faqSuggestionsEnabled: boolean
     humanSupportEnabled: boolean
-    provider: 'gemini'
+    provider: 'cloudflare'
     model: string
     temperature: number
     maxAnswerLength: 'short' | 'medium' | 'long'
@@ -1845,8 +1846,7 @@ function buildAssistantSettings(
     replyInUserLanguage: true,
     faqSuggestionsEnabled: faqSuggestions.length > 0,
     humanSupportEnabled,
-    provider: 'gemini',
-    model: 'gemini-2.5-flash-lite',
+    ...cloudflareSettings(),
     temperature,
     maxAnswerLength: 'medium',
     toneOfVoice:

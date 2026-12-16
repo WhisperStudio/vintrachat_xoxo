@@ -140,7 +140,7 @@ export interface ChatAssistantConfig {
   startCard?: { enabled: boolean; text: string };
   contactSharing?: { enabled: boolean; allowOnUncertainty?: boolean };
   enabled: boolean;
-  provider: 'gemini';
+  provider: 'cloudflare';
   model: string;
   strictContextOnly: boolean;
   strictness?: AssistantStrictness;

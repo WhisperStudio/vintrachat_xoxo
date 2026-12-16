@@ -1,5 +1,6 @@
 'use client'
 
+import { CLOUDFLARE_MODELS, DEFAULT_MODEL } from '@/lib/cloudflare-models.mjs'
 import LoadingAnimation from '@/components/LoadingAnimation'
 
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
@@ -154,13 +155,13 @@ type DraftState = {
   forceSelectedModelOnly: boolean
 }
 
-type VintraTab = 'errors' | 'overview' | 'businesses' | 'gemini' | 'database'
+type VintraTab = 'errors' | 'overview' | 'businesses' | 'cloudflare' | 'database'
 
 const TAB_LABELS: Array<{ id: VintraTab; label: string; icon: ReactElement }> = [
   { id: 'errors', label: 'Feilanalyse', icon: <FiActivity /> },
   { id: 'overview', label: 'Overview', icon: <FiBarChart2 /> },
   { id: 'businesses', label: 'Businesses', icon: <FiDatabase /> },
-  { id: 'gemini', label: 'Gemini', icon: <FiTool /> },
+  { id: 'cloudflare', label: 'Cloudflare Workers AI', icon: <FiTool /> },
   { id: 'database', label: 'Database', icon: <FiUsers /> },
 ]
 
@@ -169,14 +170,6 @@ const PLAN_OPTIONS = [
   { value: 'pro', label: 'Pro' },
   { value: 'business', label: 'Business' },
 ]
-
-const GEMINI_MODEL_OPTIONS = [
-  { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
-  { value: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B A4B IT' },
-  { value: 'gemma-4-31b-it', label: 'Gemma 4 31B IT' },
-]
-
-const RECOMMENDED_MODEL = 'gemini-2.5-flash-lite'
 
 function formatDate(value?: string | null) {
   if (!value) return 'No data'
@@ -361,7 +354,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   const [confirmBusinessDelete, setConfirmBusinessDelete] = useState(false)
   const [confirmUserDelete, setConfirmUserDelete] = useState<Record<string, boolean>>({})
   const [confirmCategoryDelete, setConfirmCategoryDelete] = useState<Record<string, boolean>>({})
-  const [healthTestModel, setHealthTestModel] = useState(RECOMMENDED_MODEL)
+  const [healthTestModel, setHealthTestModel] = useState(DEFAULT_MODEL)
 
   const vintraFetch = useVintraFetch(firebaseUser)
   const isAllowed = isVintraAdminEmail(firebaseUser?.email)
@@ -719,7 +712,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         <div>
           <p className="vintraAdminEyebrow">Internal control room</p>
           <h1>Vintra Admin</h1>
-          <p>Monitor database users, businesses, Gemini health, and AI usage from one place.</p>
+          <p>Monitor database users, businesses, Cloudflare Workers AI health, and AI usage from one place.</p>
         </div>
         <div className="vintraAdminHeroActions">
           {!embedded && <><Link className="vintraAdminButton secondary" href="/admin">Til adminpanelet</Link><button className="vintraAdminButton secondary" onClick={() => writeAppThemePreference(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Lys modus' : 'Mørk modus'}</button></>}
@@ -751,7 +744,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         <SummaryStat icon={<FiActivity />} label="Chats" value={summary?.totals.chats ?? 0} />
         <SummaryStat
           icon={<FiTool />}
-              label="Gemini"
+              label="Cloudflare Workers AI"
           value={summary?.health.model || 'Unknown'}
           hint={getHealthLabel(summary?.health.status)}
         />
@@ -807,7 +800,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
             />
             <BarList
               title="AI activity"
-              subtitle="Gemini requests and model usage across the database."
+              subtitle="Cloudflare Workers AI requests and model usage across the database."
               items={modelBars}
               emptyLabel="No AI usage yet."
             />
@@ -921,19 +914,11 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     </label>
                     <label>
                       <span>Model</span>
-                      <input
-                        value={draft.assistantModel}
-                        onChange={(event) =>
-                          setDraft((prev) => (prev ? { ...prev, assistantModel: event.target.value } : prev))
-                        }
-                        placeholder="gemini-2.5-flash-lite"
-                      />
-                                            <small className="vintraAdminHint">
-                        Pick the Gemini model below to switch manually, or type a custom model id. Green means healthy,
-                        yellow means partial outage, and red means offline.
+                      <small className="vintraAdminHint">
+                        Choose the Workers AI model for this business. Health checks are cached for up to five minutes.
                       </small>
                       <div className="vintraAdminModelPills">
-                        {GEMINI_MODEL_OPTIONS.map((model) => (
+                        {CLOUDFLARE_MODELS.map((model) => (
                           <button
                             key={model.value}
                             type="button"
@@ -945,7 +930,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                             }
                           >
                             {model.label}
-                            {model.value === RECOMMENDED_MODEL ? ' · Recommended' : ''}
+                            {model.value === DEFAULT_MODEL ? ' · Recommended' : ''}
                           </button>
                         ))}
                       </div>
@@ -964,7 +949,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     </label>
                     <small className="vintraAdminHint">
                       Turn this on to disable fallback completely and test one model at a time. Best starting point is
-                      usually <strong>{RECOMMENDED_MODEL}</strong>.
+                      usually <strong>{DEFAULT_MODEL}</strong>.
                     </small>
                     <label className="vintraAdminFull">
                       <span>System prompt</span>
@@ -1200,12 +1185,12 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
         </section>
       ) : null}
 
-      {activeTab === 'gemini' ? (
+      {activeTab === 'cloudflare' ? (
         <section className="vintraAdminDetails">
           <div className="vintraAdminSection">
             <div className="vintraAdminSectionHeader">
               <div>
-                <h2>Gemini</h2>
+                <h2>Cloudflare Workers AI</h2>
                 <p>Live health, fallback chain, and AI usage across the database.</p>
               </div>
               <span className={`vintraAdminStatus ${getHealthTone(summary?.health.status)}`}>
@@ -1218,7 +1203,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                 <h3>API health</h3>
                 <div className="vintraAdminHealthControls">
                   <div className="vintraAdminModelPills">
-                    {GEMINI_MODEL_OPTIONS.map((model) => (
+                    {CLOUDFLARE_MODELS.map((model) => (
                       <button
                         key={model.value}
                         type="button"
@@ -1259,17 +1244,17 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                 </p>
                 <p>
                   Last healthy model:{' '}
-                  <strong>{summary?.health.lastHealthyModel || summary?.health.model || 'Unknown'}</strong>
+                  <strong>{summary?.health.lastHealthyModel || 'None'}</strong>
                 </p>
                 <p>Checked at: {summary?.health.checkedAt ? new Date(summary.health.checkedAt).toLocaleString() : 'Unknown'}</p>
-                <p>{summary?.health.detail || 'Gemini is reachable.'}</p>
+                <p>{summary?.health.detail || (summary ? 'Cloudflare Workers AI is reachable.' : 'Waiting for health check')}</p>
                 <p>Latency: {summary?.health.latencyMs ? `${summary.health.latencyMs} ms` : 'No latency data'}</p>
                 <p>
                   Status: <strong>{getHealthLabel(summary?.health.status)}</strong>
                 </p>
                 <p>
                   {summary?.strictModelOnly
-                    ? 'Strict mode is enabled for this test. Only the selected Gemini model was checked.'
+                    ? 'Strict mode is enabled for this test. Only the selected Cloudflare Workers AI model was checked.'
                     : 'Auto fallback is enabled. If one model fails, the API tries the next one in order.'}
                 </p>
                 <HealthTimeline

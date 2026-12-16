@@ -99,7 +99,7 @@ const policyContent: Record<'no' | 'en', PolicyContent> = {
       },
       {
         title: '5. Lagring, underleverandører og regioner',
-        body: 'Vi bruker sikre backend-systemer for lagring og administrasjon. I dagens løsning er Firebase/Firestore og Firebase Authentication viktige deler av oppsettet, og AI-funksjoner kan bruke en valgt Gemini-integration.',
+        body: 'Vi bruker sikre backend-systemer for lagring og administrasjon. I dagens løsning er Firebase/Firestore og Firebase Authentication viktige deler av oppsettet, og AI-funksjoner bruker Cloudflare Workers AI.',
         bullets: [
           'Bakend-lagring og autentisering er koblet til de systemene som er valgt i den aktuelle konfigurasjonen.',
           'Underleverandører kan brukes for hosting, lagring, support og teknisk vedlikehold.',
@@ -204,7 +204,7 @@ const policyContent: Record<'no' | 'en', PolicyContent> = {
       },
       {
         title: '5. Storage, sub-processors, and regions',
-        body: 'We use secure backend systems for storage and administration. In the current implementation, Firebase/Firestore and Firebase Authentication are important parts of the setup, and AI functionality may use a selected Gemini integration.',
+        body: 'We use secure backend systems for storage and administration. In the current implementation, Firebase/Firestore and Firebase Authentication are important parts of the setup, and AI functionality uses Cloudflare Workers AI.',
         bullets: [
           'Backend storage and authentication are tied to the systems selected for the specific configuration.',
           'Sub-processors may be used for hosting, storage, support, and technical maintenance.',

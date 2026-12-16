@@ -6,17 +6,18 @@ import type { WidgetLanguage } from '@/types/database'
 
 export function useWidgetTranslation(language: WidgetLanguage, copy: string[], widgetKey?: string, embedToken?: string, enabled = true, fingerprint?: string, sourceLanguage: WidgetLanguage = 'no') {
   const cache = useRef<Record<string, Record<string, string>>>({})
-  const [result, setResult] = useState<{ key: string; translations: Record<string, string> } | null>(null)
+  const [result, setResult] = useState<{ scope: string; translations: Record<string, string> } | null>(null)
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
   const copyKey = JSON.stringify([...new Set(copy)].sort())
   const scope = widgetKey || 'preview'
-  const cacheKey = JSON.stringify([scope, language, sourceLanguage, copyKey])
+  const translationScope = JSON.stringify([scope, language, sourceLanguage])
+  const cacheKey = JSON.stringify([translationScope, copyKey])
   // Standard Norwegian/English copy is bundled; authored copy is already in its source language.
   const needsTranslation = enabled && (language !== sourceLanguage || !['no', 'en'].includes(language))
   useEffect(() => {
     const cached = cache.current[cacheKey]
-    if (cached) setResult({ key: cacheKey, translations: cached })
+    if (cached) setResult({ scope: translationScope, translations: cached })
     if (!needsTranslation || cached || (widgetKey && !embedToken)) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
@@ -44,15 +45,17 @@ export function useWidgetTranslation(language: WidgetLanguage, copy: string[], w
         const data = await response.json()
         if (!controller.signal.aborted) {
           cache.current[cacheKey] = { ...cache.current[cacheKey], ...data.translations }
-          setResult({ key: cacheKey, translations: cache.current[cacheKey] })
+          setResult({ scope: translationScope, translations: cache.current[cacheKey] })
         }
       })().catch(() => { if (!controller.signal.aborted) setFailedKey(cacheKey) })
     }, 450)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [language, copyKey, widgetKey, embedToken, retry, needsTranslation, fingerprint, scope, cacheKey, sourceLanguage])
-  const translations = result?.key === cacheKey ? result.translations : cache.current[cacheKey] || null
+  }, [language, copyKey, widgetKey, embedToken, retry, needsTranslation, fingerprint, translationScope, cacheKey, sourceLanguage])
+  // Keep matching labels visible while edited copy is being translated for the same widget.
+  const current = cache.current[cacheKey]
+  const translations = current || (result?.scope === translationScope ? result.translations : null)
   const builtin = useMemo(() => getBuiltinWidgetTranslations(language), [language])
   const t = useCallback((text: string, norwegian?: string) => builtin[text] || translations?.[text] || (language === 'no' && norwegian ? norwegian : text), [translations, language, builtin])
   const error = needsTranslation && failedKey === cacheKey
-  return { t, error, loading: needsTranslation && Boolean(!widgetKey || embedToken) && !translations && !error, retry: () => { setFailedKey(null); setRetry(value => value + 1) } }
+  return { t, error, loading: needsTranslation && Boolean(!widgetKey || embedToken) && !current && !error, retry: () => { setFailedKey(null); setRetry(value => value + 1) } }
 }

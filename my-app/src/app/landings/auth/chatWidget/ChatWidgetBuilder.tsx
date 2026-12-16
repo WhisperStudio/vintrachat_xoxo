@@ -1,5 +1,6 @@
 'use client'
 
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import AccountStudioGuide from '@/components/chat/AccountStudioGuide'
 import TourLauncher from '@/components/TourLauncher'
 import Header from '@/components/header'
@@ -119,8 +120,7 @@ const defaultOrbStyle: OrbStyleConfig = {
 
 const createDefaultAssistantConfig = (): ChatAssistantConfig => (createFreshStudioAssistant({
   enabled: true,
-  provider: 'gemini',
-  model: 'gemini-2.5-flash-lite',
+  ...cloudflareSettings(),
   strictContextOnly: true,
   strictness: 'balanced',
   systemPrompt:
@@ -192,6 +192,7 @@ function mergeAssistantConfigDraft(config?: ChatAssistantConfig | null): ChatAss
   return {
     ...defaults,
     ...(config || {}),
+    ...cloudflareSettings(config?.model),
     ...(config && !config.studio ? { studio: undefined } : {}),
     ...(config && config.setupCompleted === undefined ? { setupCompleted: undefined } : {}),
     businessProfile: {

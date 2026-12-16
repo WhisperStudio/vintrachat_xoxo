@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '../src/lib/cloudflare-models.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ function harness({ failAssistant = false } = {}) {
   const writes = [];
   const state = {};
   const context = vm.createContext({
-    ...cards, ...studioModules, createStudioSnapshot, hasAssistantKnowledge, no: true, isSetup: false, knowledgeReviewed: false,
+    ...cards, ...studioModules, cloudflareSettings, createStudioSnapshot, hasAssistantKnowledge, no: true, isSetup: false, knowledgeReviewed: false,
     isAuthenticated: true, dbUser: { businessId: 'fixture-business' }, business: {}, databasePlan: 'pro',
     selectedWidgetKey: 'fixture-widget', setupMode: false,
     getEffectiveBusinessPlan: () => 'pro', isPlanFeatureAvailable: () => true,

@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
@@ -41,7 +42,7 @@ export async function GET(
         ownerId: String(data.ownerId || ''),
         widgetKey: String(data.chatWidgetKey || ''),
         widgetConfig: data.chatWidgetConfig || null,
-        assistantConfig: data.chatAssistantConfig || null,
+        assistantConfig: data.chatAssistantConfig ? { ...data.chatAssistantConfig, ...cloudflareSettings(data.chatAssistantConfig.model) } : null,
         analytics: data.chatAnalytics || null,
         categories: Array.isArray(data.supportTaskCategories) ? data.supportTaskCategories : [],
         widgets: widgetsSnap.docs.map((docSnap) => {
@@ -51,7 +52,7 @@ export async function GET(
             widgetKey: String(widget.widgetKey || docSnap.id),
             name: String(widget.name || 'Chat Widget'),
             isDefault: Boolean(widget.isDefault),
-            assistantConfig: widget.assistantConfig || null,
+            assistantConfig: widget.assistantConfig ? { ...widget.assistantConfig, ...cloudflareSettings(widget.assistantConfig.model) } : null,
             updatedAt: toIso(widget.updatedAt),
             createdAt: toIso(widget.createdAt),
           }
@@ -132,7 +133,8 @@ export async function PATCH(
         updates['chatAssistantConfig.enabled'] = assistant.enabled
       }
       if (typeof assistant.model === 'string') {
-        updates['chatAssistantConfig.model'] = assistant.model.trim()
+        updates['chatAssistantConfig.model'] = cloudflareSettings(assistant.model).model
+        updates['chatAssistantConfig.provider'] = 'cloudflare'
       }
       if (typeof assistant.systemPrompt === 'string') {
         updates['chatAssistantConfig.systemPrompt'] = assistant.systemPrompt
@@ -218,11 +220,17 @@ export async function PATCH(
     const batch = adminDb.batch()
     batch.update(businessRef, updates)
 
-    if (nextPlan) {
+    const modelUpdates: Record<string, unknown> = {}
+    for (const field of ['provider', 'model', 'forceSelectedModelOnly']) {
+      const key = `chatAssistantConfig.${field}`
+      if (key in updates) modelUpdates[`assistantConfig.${field}`] = updates[key]
+    }
+    if (nextPlan || Object.keys(modelUpdates).length) {
       const widgetsSnap = await businessRef.collection('chatWidgets').get()
       widgetsSnap.docs.forEach((widgetDoc) => {
         batch.update(widgetDoc.ref, {
-          'config.plan': nextPlan,
+          ...(nextPlan ? { 'config.plan': nextPlan } : {}),
+          ...(widgetDoc.data().assistantConfig ? modelUpdates : {}),
           updatedAt: FieldValue.serverTimestamp(),
         })
       })

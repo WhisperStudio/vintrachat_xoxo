@@ -1,3 +1,4 @@
+import { cloudflareSettings } from '../src/lib/cloudflare-models.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -32,6 +33,7 @@ function endpoint({ denied = false, failCollection = '', user = false } = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText
   const context = { exports: {}, console: { error() {} }, require: name => {
+    if (name === '@/lib/cloudflare-models.mjs') return { cloudflareSettings }
     if (name === 'next/server') return { NextResponse: Response }
     if (name === 'firebase-admin/firestore') return { FieldValue: { serverTimestamp: () => 'now' } }
     if (name === '@/lib/firebase-admin') return { adminDb: db }
