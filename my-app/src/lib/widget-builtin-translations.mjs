@@ -2,6 +2,11 @@
 /** @returns {Record<string, string>} */
 export function getBuiltinWidgetTranslations(language) {
   const norwegian = {
+    'I would like to speak to a team member.': 'Jeg vil gjerne snakke med en medarbeider.',
+    'Enter your contact details to send your request to the team.': 'Fyll inn kontaktinformasjonen din for å sende forespørselen til teamet.',
+    'Your request has been sent. A team member will reply here when available.': 'Forespørselen er sendt. Du får svar her når en medarbeider er ledig.',
+    'A team member has taken over the conversation.': 'En medarbeider har tatt over samtalen.',
+    'The chat has been returned to the AI assistant.': 'AI-assistenten har tatt over samtalen igjen.',
     'AI chat': 'AI-chat',
     'New AI conversation': 'Ny AI-samtale',
     'Conversations': 'Samtaler',

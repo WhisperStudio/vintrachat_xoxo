@@ -7,6 +7,7 @@ import WidgetPreview from '@/app/landings/auth/chatWidget/components/WidgetPrevi
 import '@/app/landings/auth/chatWidget/ChatWidget.css'
 import './LiveChatWidget.css'
 import { resolveWidgetFlow, validateWidgetContact } from '@/lib/widget-flow.mjs'
+import { supportCopy } from '@/lib/widget-support-copy.mjs'
 import { siteConfig } from '@/lib/site-config'
 import type { ChatAssistantConfig, ChatWidgetConfig } from '@/types/database'
 
@@ -428,7 +429,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         )
         const data = await response.json()
 
-        if (!response.ok || !active) return
+        if (!response.ok || !active || sendLockRef.current) return
 
         const status = String(data.status || 'none') as SupportChatState
         pollingStatus = status
@@ -470,7 +471,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
       active = false
       if (pollTimer) window.clearInterval(pollTimer)
     }
-  }, [configResponse, embedToken, embedTokenExpiresAt, fingerprintLight, sessionId, widgetKey, isOpen, supportSessionId])
+  }, [configResponse, embedToken, embedTokenExpiresAt, fingerprintLight, sessionId, widgetKey, isOpen, supportSessionId, supportChatStatus])
 
   useEffect(() => {
     if (!configResponse) return
@@ -576,6 +577,11 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   const handleSend = async (messageOverride?: string) => {
     const text = String(messageOverride ?? inputValue).trim()
     if (!text || isSending || isRateLimited || sendLockRef.current) return
+    if (supportAllowed && activeChannel === 'support' && !isHumanSupportOpen && !isHumanSupportPending) {
+      setPendingHumanSupportText(text)
+      setHandoffFormOpen(true)
+      return
+    }
 
     sendLockRef.current = true
 
@@ -770,13 +776,13 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         setSessionId(nextSessionId)
         window.localStorage.setItem(sessionStorageKey(widgetKey), nextSessionId)
 
-        if (data.supportRequested) {
+        const hasSupportChat = data.supportRequested || data.humanRequestQueued
+        if (hasSupportChat) {
           setSupportSessionId(nextSessionId)
           window.localStorage.setItem('vintra-support-session:' + widgetKey, nextSessionId)
           setActiveChannel('support')
-          setSupportChatStatus('needs-human')
+          setSupportChatStatus(data.status || 'needs-human')
         }
-        if (data.humanRequestQueued) { setSupportSessionId(nextSessionId); window.localStorage.setItem('vintra-support-session:' + widgetKey, nextSessionId); setActiveChannel('support'); setSupportChatStatus('needs-human') }
 
         if (data.visitorNameRequired) {
           setPendingHumanSupportText(text)
@@ -788,7 +794,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           window.localStorage.removeItem(draftStorageKey(widgetKey))
         }
 
-        if (data.supportRequested) {
+        if (hasSupportChat) {
           try {
             const supportEmbedToken = await ensureEmbedToken()
             const supportResponse = await fetch(
@@ -850,8 +856,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     const name = handoffName.trim()
     const contactError = validateWidgetContact(resolveWidgetFlow(configResponse?.widgetConfig.settings), { name, email: handoffEmail, phone: handoffPhone })
     if (contactError) { setError(contactError); return }
-    if (!name || !pendingHumanSupportText.trim() || isSending || isRateLimited) return
+    if (!name || isSending || isRateLimited || sendLockRef.current) return
+    const requestText = pendingHumanSupportText.trim() || supportCopy.request
 
+    sendLockRef.current = true
     setIsSending(true)
     setError(null)
 
@@ -872,7 +880,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           visitorName: name,
           visitorEmail: handoffEmail.trim(),
           visitorPhone: handoffPhone.trim(),
-          supportRequestText: pendingHumanSupportText,
+          supportRequestText: requestText,
           countryCode: '',
           pageTitle: document.title,
           pageUrl: window.location.href,
@@ -925,6 +933,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         throw new Error(data.error || 'Failed to request human support')
       }
 
+      if (!data.supportRequested && !data.humanRequestQueued) {
+        setError(data.reply || 'Human support could not be requested right now.')
+        return
+      }
       const nextSessionId = String(data.sessionId || sessionId || messageId())
       setSessionId(nextSessionId)
       window.localStorage.setItem(sessionStorageKey(widgetKey), nextSessionId)
@@ -939,27 +951,14 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
       setInputValue('')
       window.localStorage.removeItem(draftStorageKey(widgetKey))
 
-      const acknowledgementMessage = {
-        id: messageId(),
-        role: 'assistant' as const,
-        text: String(data.reply || 'Takk for info, jeg har flagget det inn til et menneske. Mens vi venter, er det noe annet du lurer på?'),
-        createdAt: new Date().toISOString(),
+      if (data.humanRequestQueued) {
+        const createdAt = new Date().toISOString()
+        setSupportMessages([
+          { id: messageId(), role: 'user', text: requestText, createdAt },
+          { id: messageId(), role: 'assistant', text: data.reply || supportCopy.queued, createdAt },
+        ])
       }
-
-      setSupportMessages((prev) => {
-        const nextMessages = [...prev, acknowledgementMessage]
-        supportSnapshotRef.current = JSON.stringify({
-          status: String(data.status || 'needs-human'),
-          messageCount: Number(data.messageCount || nextMessages.length || 0),
-            messages: nextMessages.map((message: WidgetMessage) => ({
-            id: message.id,
-            role: message.role,
-            text: message.text,
-            createdAt: message.createdAt,
-          })),
-        })
-        return nextMessages
-      })
+      supportSnapshotRef.current = ''
     } catch (err) {
       console.error(err)
       const message = err instanceof Error ? err.message : ''
@@ -969,6 +968,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     } finally {
       void updateVisitorTyping(false)
       setIsSending(false)
+      sendLockRef.current = false
     }
   }
 
@@ -1110,7 +1110,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     config.customBranding?.description || `Ask a question and we will help you. Please avoid sharing sensitive information in chat. Read our privacy policy: ${privacyUrl}`
 
   const visibleMessages = activeChannel === 'support' ? supportMessages : messages
-  const widgetMessages = visibleMessages.length
+  const widgetMessages = visibleMessages.length || activeChannel === 'support'
     ? visibleMessages.map((message) => ({
         id: message.id,
         text: message.text,
@@ -1144,7 +1144,11 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         activeChannel={activeChannel}
         onChannelChange={changeChannel}
         onResetChat={resetAiChat}
-        onRequestSupport={() => { setActiveChannel('support'); setHandoffFormOpen(true) }}
+        onRequestSupport={(request) => {
+          setPendingHumanSupportText(inputValue.trim() || request)
+          setActiveChannel('support')
+          setHandoffFormOpen(true)
+        }}
         supportEnabled={configResponse.assistantConfig?.humanSupportEnabled !== false}
         onOpenReview={() => setFeedbackOpen(true)}
         onOpenSupport={() => setTicketRefreshNonce(value => value + 1)}
@@ -1203,9 +1207,11 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           onClose: () => {
             setHandoffFormOpen(false)
             setPendingHumanSupportText('')
-            setHandoffName('')
-            setHandoffEmail('')
-            setHandoffPhone('')
+            if (!contactInfoSaved) {
+              setHandoffName('')
+              setHandoffEmail('')
+              setHandoffPhone('')
+            }
             setError(null)
           },
         }}

@@ -12,11 +12,13 @@ import {
   type QuerySnapshot,
   type DocumentData,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
+import { supportCopy } from '@/lib/widget-support-copy.mjs'
 import {
   buildDailyStatsFromEvents,
   getAnalyticsDayKey,
@@ -340,21 +342,21 @@ export async function getRecentAiChatLogs(
 export async function acceptSupportChat(businessId: string, chatId: string) {
   const chatRef = doc(db, `businesses/${businessId}/supportChats/${chatId}`)
   const businessRef = doc(db, 'businesses', businessId)
-  const chatSnap = await getDoc(chatRef)
-  const chatData = chatSnap.exists() ? chatSnap.data() || {} : {}
-  const systemMessage = createSupportMessage('system', 'The chat has been handed over to human support.')
-  const analyticsEvent = createAnalyticsEvent('support-open', chatId, undefined, chatData.widgetKey || undefined)
-
-  await updateDoc(chatRef, {
-    status: 'open',
-    updatedAt: serverTimestamp(),
-    messageCount: increment(1),
-    messages: arrayUnion(systemMessage),
-  })
-
-  await updateDoc(businessRef, {
-    'chatAnalytics.timeline': arrayUnion(analyticsEvent),
-    updatedAt: serverTimestamp(),
+  await runTransaction(db, async tx => {
+    const chat = await tx.get(chatRef)
+    if (!chat.exists()) throw new Error('Support chat not found')
+    if (chat.data().status === 'open') return
+    const event = createAnalyticsEvent('support-open', chatId, undefined, chat.data().widgetKey || undefined)
+    tx.update(chatRef, {
+      status: 'open',
+      updatedAt: serverTimestamp(),
+      messageCount: increment(1),
+      messages: arrayUnion(createSupportMessage('system', supportCopy.accepted)),
+    })
+    tx.update(businessRef, {
+      'chatAnalytics.timeline': arrayUnion(event),
+      updatedAt: serverTimestamp(),
+    })
   })
 }
 
@@ -365,7 +367,7 @@ export async function returnSupportChatToAi(businessId: string, chatId: string) 
   const chatData = chatSnap.exists() ? chatSnap.data() || {} : {}
   const systemMessage = createSupportMessage(
     'system',
-    'The chat has been returned to the AI assistant.'
+    supportCopy.returned
   )
   const analyticsEvent = createAnalyticsEvent(
     'support-returned',

@@ -41,15 +41,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const accountRequest = useRef(0);
+  const readyUid = useRef<string | null>(null);
 
   const loadAccount = useCallback(async (authUser: FirebaseUser | null) => {
     const request = ++accountRequest.current;
+    const refreshing = authUser?.emailVerified && readyUid.current === authUser.uid;
     setFirebaseUser(authUser);
-    setLoading(true);
     setError(null);
-    setDbUser(null);
-    setBusiness(null);
+    if (!refreshing) {
+      readyUid.current = null;
+      setLoading(true);
+      setDbUser(null);
+      setBusiness(null);
+    }
 
+    let profile: BusinessUser | null = null;
     try {
       if (!authUser) return;
       // Refresh account metadata as verification can happen in another tab.
@@ -61,15 +67,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await withTimeout((async () => {
         const user = await getCurrentUser(authUser);
         if (request !== accountRequest.current) return;
-        // A business-data failure must not discard the authenticated profile.
-        setDbUser(user);
+        profile = user;
         const biz = user?.businessId ? await getBusinessInfo(user.businessId) : null;
         if (request !== accountRequest.current) return;
+        // Publish the refreshed membership and workspace together.
+        readyUid.current = user ? authUser.uid : null;
+        setDbUser(user);
         setBusiness(biz);
       })(), ACCOUNT_LOAD_TIMEOUT_MS, ACCOUNT_TIMEOUT_MESSAGE);
     } catch (err) {
       if (request !== accountRequest.current) return;
       accountRequest.current += 1;
+      readyUid.current = null;
+      setDbUser(profile);
+      setBusiness(null);
       reportCustomerError(err, 'load-account');
       setError(authUser && !authUser.emailVerified ? 'Verifiser e-postadressen din.' : customerErrorMessage(err));
       setLoading(false);
@@ -111,12 +122,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; clearTimeout(timer); accountRequest.current += 1; unsub(); };
   }, [loadAccount]);
 
+  // Firebase reload() mutates the same user object. Track verification separately
+  // so the focus listeners are removed as soon as verification succeeds.
+  const pendingVerification = !loading && firebaseUser && !firebaseUser.emailVerified ? firebaseUser : null;
   useEffect(() => {
-    if (!firebaseUser || firebaseUser.emailVerified) return;
-    // Email links often open in another tab. Recheck when the signup/login tab
-    // becomes active, rather than retaining its previous verification error.
+    if (!pendingVerification) return;
+    let checking = false;
     const refresh = () => {
-      if (document.visibilityState === 'visible') void loadAccount(firebaseUser);
+      if (checking || document.visibilityState !== 'visible' || pendingVerification.emailVerified ||
+          auth.currentUser !== pendingVerification) return;
+      checking = true;
+      void loadAccount(pendingVerification).finally(() => { checking = false; });
     };
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -124,7 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [firebaseUser, loadAccount]);
+  }, [pendingVerification, loadAccount]);
 
   const logout = async () => {
     await signOut();

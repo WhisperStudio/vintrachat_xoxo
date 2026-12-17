@@ -35,6 +35,10 @@ export function memoryDb() {
   function doc(path) {
     const ref = {
       path,
+      get parent() {
+        const parentPath = path.split('/').slice(0, -2).join('/');
+        return { parent: parentPath ? doc(parentPath) : null };
+      },
       id: path.split('/').at(-1),
       collection: (key) => collection(`${path}/${key}`),
       get: async () => snapshot(ref),

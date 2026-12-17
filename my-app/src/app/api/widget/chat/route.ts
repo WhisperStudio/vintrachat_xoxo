@@ -5,6 +5,7 @@ import { resolveWidgetFlow, validateWidgetContact } from '@/lib/widget-flow.mjs'
 import { reserveUsage } from '@/lib/billing/usage.mjs'
 import { saveChatWithNotifications } from '@/lib/notifications.server'
 import { hasAvailableSupportAgent } from '@/lib/widget-support-presence.server'
+import { supportCopy } from '@/lib/widget-support-copy.mjs'
 import { NextRequest, NextResponse } from 'next/server'
 import { FieldValue } from 'firebase-admin/firestore'
 import { adminDb } from '@/lib/firebase-admin'
@@ -64,28 +65,10 @@ const fallbackTaskKeywords = [
 ]
 
 const MAX_WIDGET_MESSAGE_CHARS = 300
-function buildHumanHandoffReply() {
-  return 'Jeg kobler deg til menneskelig support. Du kan fortsatt bruke AI-chatten mens du venter på at en medarbeider svarer.'
-}
-function buildNoAgentReply(allowVisitorCreation: boolean) {
-  return allowVisitorCreation
-    ? 'Det er ingen menneskelige medarbeidere ledige akkurat nå. Jeg kan fortsatt hjelpe deg her. Hvis du ønsker det, kan du sende inn en ticket via ticket-knappen; teamet følger opp når de kan.'
-    : 'Det er ingen menneskelige medarbeidere ledige akkurat nå. Jeg har sendt en forespørsel til supportteamet om oppfølging, men kan ikke garantere når den blir sett eller besvart. Jeg kan fortsatt hjelpe deg her imens.'
-}
-function buildNameRequestReply(humanAvailable = true, allowVisitorCreation = false) {
-  if (humanAvailable) return 'To connect you with human support, please add your contact details. You can keep using the AI chat while you wait.'
-  return allowVisitorCreation
-    ? 'No human support staff are available right now. I can still help here. Add your contact details to leave a request, or create a ticket if you prefer.'
-    : 'No human support staff are available right now. Add your contact details and I will send a follow-up request, but I cannot guarantee when it will be seen or answered. You can keep using the AI chat.'
-}
 function trimHistory(history: unknown[]): IncomingMessage[] {
   return boundedWidgetHistory(history).map((message: { role: 'user' | 'assistant'; text: string }) => ({
     ...message, id: crypto.randomUUID(), createdAt: new Date().toISOString(),
   }))
-}
-
-function didUserRequestHumanSupport(message: string, keywords: string[]) {
-  return isHumanSupportRequest(message, keywords)
 }
 
 function didUserRequestFeedback(message: string, keywords: string[]) {
@@ -415,7 +398,12 @@ export async function POST(req: NextRequest) {
     const taskTabEnabled = flow.allowVisitorCreation
     const reviewTabEnabled = flow.reviewsEnabled
 
-    if (requestFeedbackForm && reviewTabEnabled) {
+    const supportKeywords = assistantConfig.supportTriggerKeywords?.length
+      ? assistantConfig.supportTriggerKeywords : fallbackSupportKeywords
+    const explicitHandoff = humanSupportEnabled &&
+      (requestHumanSupport || isHumanSupportRequest(message, supportKeywords, history))
+
+    if (!explicitHandoff && requestFeedbackForm && reviewTabEnabled) {
       const businessRef = adminDb.collection('businesses').doc(business.id)
       const todayKey = getTodayUsageKey()
       const now = new Date()
@@ -460,7 +448,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    if (requestTaskForm && taskTabEnabled) {
+    if (!explicitHandoff && requestTaskForm && taskTabEnabled) {
       const businessRef = adminDb.collection('businesses').doc(business.id)
       const todayKey = getTodayUsageKey()
       const now = new Date()
@@ -503,6 +491,16 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const businessRef = adminDb.collection('businesses').doc(business.id)
+    const supportChatRef = businessRef.collection('supportChats').doc(sessionId)
+    const resumeSupport = (status: string) => NextResponse.json({
+      sessionId,
+      reply: status === 'open' ? supportCopy.accepted : supportCopy.queued,
+      supportRequested: true,
+      status,
+      countryCode,
+    }, { headers })
+
     if (requestHumanSupport) {
       if (!humanSupportEnabled) {
         return NextResponse.json(
@@ -517,16 +515,17 @@ export async function POST(req: NextRequest) {
         )
       }
 
-      const humanAvailable = await hasAvailableSupportAgent(business.id)
+      const supportChatSnap = await supportChatRef.get()
+      const status = supportChatSnap.data()?.status
+      if (status === 'open' || status === 'needs-human') return resumeSupport(status)
       const contactError = validateWidgetContact(flow, { name: visitorName, email: visitorEmail, phone: visitorPhone })
       if (visitorName && contactError) return NextResponse.json({ error: contactError }, { status: 400, headers })
       if (!visitorName) {
         return NextResponse.json(
           {
             sessionId,
-            reply: buildNameRequestReply(humanAvailable, flow.allowVisitorCreation),
+            reply: supportCopy.contact,
             supportRequested: false,
-            humanAvailable,
             visitorNameRequired: true,
             countryCode,
           },
@@ -549,7 +548,7 @@ export async function POST(req: NextRequest) {
       }
 
       const now = new Date()
-      const handoffReply = humanAvailable ? buildHumanHandoffReply() : buildNoAgentReply(flow.allowVisitorCreation)
+      const handoffReply = supportCopy.queued
       const userSupportMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -563,9 +562,6 @@ export async function POST(req: NextRequest) {
         createdAt: now.toISOString(),
       }
       const supportMessages = [userSupportMessage, assistantSupportMessage]
-      const businessRef = adminDb.collection('businesses').doc(business.id)
-      const supportChatRef = businessRef.collection('supportChats').doc(sessionId)
-      const supportChatSnap = await supportChatRef.get()
       const isNewSupportChat = !supportChatSnap.exists
       const statPaths = buildDailyStatUpdatePaths(now, countryCode)
 
@@ -628,30 +624,21 @@ export async function POST(req: NextRequest) {
         {
           sessionId,
           reply: handoffReply,
-          supportRequested: humanAvailable,
+          supportRequested: true,
           humanRequestQueued: true,
-          humanAvailable,
+          status: 'needs-human',
+          humanAvailable: await hasAvailableSupportAgent(business.id).catch(() => null),
           countryCode,
         },
         { headers }
       )
     }
 
-    const supportKeywords =
-      assistantConfig.supportTriggerKeywords?.length > 0
-        ? assistantConfig.supportTriggerKeywords
-        : fallbackSupportKeywords
-
-    const heuristicsTriggered = isHumanSupportRequest(message, supportKeywords, history)
-    let humanAvailable = heuristicsTriggered && humanSupportEnabled
-      ? await hasAvailableSupportAgent(business.id)
-      : false
-
     let aiReply = 'The AI assistant is currently disabled.'
     let aiWantsHumanSupport = false
     let modelUsed: string | undefined
 
-    if (assistantConfig.enabled) {
+    if (assistantConfig.enabled && !explicitHandoff) {
       const prompt = chatPrompt(business.name, assistantConfig, flow, history)
 
       try {
@@ -669,18 +656,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const needsHumanSupport = humanSupportEnabled && (heuristicsTriggered || aiWantsHumanSupport)
-    if (needsHumanSupport && !humanAvailable) {
-      humanAvailable = await hasAvailableSupportAgent(business.id)
-    }
+    const needsHumanSupport = explicitHandoff || (humanSupportEnabled && aiWantsHumanSupport)
     const requiresName = needsHumanSupport && Boolean(validateWidgetContact(flow, { name: visitorName, email: visitorEmail, phone: visitorPhone }))
     const finalReply = requiresName
-      ? buildNameRequestReply(humanAvailable, flow.allowVisitorCreation)
-      : needsHumanSupport
-        ? humanAvailable
-          ? buildHumanHandoffReply()
-          : buildNoAgentReply(flow.allowVisitorCreation)
-        : aiReply
+      ? supportCopy.contact
+      : needsHumanSupport ? supportCopy.queued : aiReply
 
     const now = new Date()
     const messageTimeline: IncomingMessage[] = [
@@ -699,21 +679,13 @@ export async function POST(req: NextRequest) {
       },
     ]
 
-    const businessRef = adminDb.collection('businesses').doc(business.id)
-    const supportChatRef = businessRef.collection('supportChats').doc(sessionId)
     const supportChatSnap = await supportChatRef.get()
     const existingSupportChat = supportChatSnap.exists ? supportChatSnap.data() || {} : null
 
     // Reopening support from the AI tab must never replace the team's transcript.
     if (body.channel === 'ai' && needsHumanSupport && existingSupportChat &&
         ['open', 'needs-human'].includes(existingSupportChat.status)) {
-      return NextResponse.json({
-        sessionId,
-        reply: 'Supportsamtalen er allerede startet. Du kan fortsette med teamet i supportfanen.',
-        supportRequested: true,
-        status: existingSupportChat.status,
-        countryCode,
-      }, { headers })
+      return resumeSupport(existingSupportChat.status)
     }
 
     if (body.channel !== 'ai' && existingSupportChat && existingSupportChat.status === 'open') {
@@ -769,7 +741,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           sessionId,
-          reply: buildHumanHandoffReply(),
+          reply: supportCopy.accepted,
+          status: 'open',
           supportRequested: false,
           visitorNameRequired: false,
           countryCode,
@@ -912,9 +885,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       sessionId,
       reply: finalReply,
-      supportRequested: needsHumanSupport && !requiresName && humanAvailable && !existingSupportChat,
+      supportRequested: needsHumanSupport && !requiresName,
       humanRequestQueued: needsHumanSupport && !requiresName,
-      humanAvailable: needsHumanSupport && humanAvailable,
+      ...(needsHumanSupport && !requiresName ? {
+        status: 'needs-human',
+        humanAvailable: await hasAvailableSupportAgent(business.id).catch(() => null),
+      } : {}),
       visitorNameRequired: requiresName,
       countryCode,
     }, { headers })

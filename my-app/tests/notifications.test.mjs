@@ -133,10 +133,11 @@ test('each customer message sends an audible chat alert; support-route transform
   await save(db, service);
   await service.drain();
   const reply = { id: 'reply', role: 'support', text: 'How can I help?' };
-  await service.saveChat(ref, { businessId: 'b1', messages: [reply] }, []);
+  await service.saveChat(ref, { businessId: 'b1', status: 'open', messages: [reply] }, []);
   const next = { ...message, id: 'm2' }; // Same text, but a genuinely new message.
   const data = {
     businessId: 'b1', visitorName: 'Visitor', widgetKey: 'widget1',
+    status: 'needs-human', // The visitor started sending before staff accepted.
     messages: FieldValue.arrayUnion(next), messageCount: FieldValue.increment(1),
   };
   await service.saveChat(ref, data, [next], true);
@@ -144,6 +145,7 @@ test('each customer message sends an audible chat alert; support-route transform
   await service.drain();
   await service.drain();
   assert.deepEqual((await ref.get()).data().messages.map(m => m.id), ['m1', 'reply', 'm2']);
+  assert.equal((await ref.get()).data().status, 'open');
   assert.equal((await ref.get()).data().messageCount, 3);
   assert.equal(sent.length, 2);
   assert.deepEqual(sent.map(push => push.data.notificationId), [hash('b1:c1:m1'), hash('b1:c1:m2')]);

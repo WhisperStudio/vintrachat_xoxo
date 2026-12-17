@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { supportCopy } from '../src/lib/widget-support-copy.mjs';
 
 // Exercise the real service's write/read mapping without contacting Firebase.
 function loadService(firestore) {
@@ -20,9 +21,32 @@ function loadService(firestore) {
   return load('../src/lib/chat.service.ts', {
     'firebase/firestore': firestore,
     '@/lib/firebase': { db: {} },
+    '@/lib/widget-support-copy.mjs': { supportCopy },
     '@/lib/chat-analytics': load('../src/lib/chat-analytics.ts'),
   });
 }
+
+test('accepting twice records a single team takeover and a single analytics event', async () => {
+  const chat = { status: 'needs-human', widgetKey: 'widget' };
+  const writes = [];
+  const service = loadService({
+    doc: (_, path) => path, serverTimestamp: Date.now, increment: n => n, arrayUnion: item => [item],
+    runTransaction: (_, transaction) => transaction({
+      get: async () => ({ exists: () => true, data: () => chat }),
+      update: (path, update) => {
+        writes.push(update);
+        if (path.endsWith('/supportChats/chat')) Object.assign(chat, update);
+      },
+    }),
+  });
+  await service.acceptSupportChat('business', 'chat');
+  await service.acceptSupportChat('business', 'chat');
+  assert.equal(chat.status, 'open');
+  assert.equal(chat.messages[0].role, 'system');
+  assert.equal(chat.messages[0].text, supportCopy.accepted);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1]['chatAnalytics.timeline'][0].kind, 'support-open');
+});
 
 test('created tasks retain their widget through reading and remain visible to the correct widget filter', async () => {
   const records = new Map();

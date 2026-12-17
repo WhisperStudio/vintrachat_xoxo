@@ -7,6 +7,7 @@ import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { normalizeLocalization, collectWidgetCopy } from '@/lib/widget-localization'
 import { useWidgetTranslation } from '@/components/chat/useWidgetTranslation'
+import { supportCopy, supportMessageText } from '@/lib/widget-support-copy.mjs'
 import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig } from '@/types/database'
 import { createPortal } from 'react-dom'
 import { installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '@/lib/widget-mobile.mjs'
@@ -128,7 +129,7 @@ interface WidgetPreviewProps {
   activeChannel?: 'chats' | 'support' | 'tasks'
   onChannelChange?: (channel: 'chats' | 'support' | 'tasks') => void
   onResetChat?: () => void
-  onRequestSupport?: () => void
+  onRequestSupport?: (request: string) => void
   supportEnabled?: boolean
   onOpenReview?: () => void
   onOpenSupport?: () => void
@@ -429,7 +430,7 @@ export default function WidgetPreview({
     hasConversation: messages.some(message => message.role ? message.role === 'user' : !message.isBot),
     preview: isTicketDesignPreview || showConditionalFeaturePreview,
   })
-  const hasSavedContact = visitorContactSaved
+  const hasSavedContact = visitorContactSaved && visitorContact && !validateWidgetContact(flow, visitorContact)
   useEffect(() => {
     if (!visitorContact) return
     setTicketDraft({
@@ -1086,7 +1087,19 @@ export default function WidgetPreview({
                 stickToBottomRef.current = node.scrollHeight - node.clientHeight - node.scrollTop < 64
               }}>
               <div hidden={formPageOpen} className="widget-body-content">
-              {activePortalPanel === 'support' && <div className="widget-support-intro"><strong>{channelLabel('support')}</strong><p>{humanSupportStatus === 'open' ? t('Connected to the team', 'Tilkoblet teamet') : humanSupportStatus === 'needs-human' ? t('Waiting for a reply. You can keep using AI chat.', 'Venter p\u00e5 svar. Du kan bruke AI-chatten imens.') : t('Start a conversation with the team.', 'Start en samtale med teamet.')}</p>{(humanSupportStatus === 'none' || humanSupportStatus === 'closed' || humanSupportStatus === 'ai-active') && <button type="button" onClick={() => onRequestSupport ? onRequestSupport() : setPreviewContactOpen(true)}>{t('Contact the team', 'Kontakt teamet')}</button>}</div>}
+              {activePortalPanel === 'support' && (
+                <div className="widget-support-intro">
+                  <strong>{channelLabel('support')}</strong>
+                  <p>{humanSupportStatus === 'open' ? t('Connected to the team') : humanSupportStatus === 'needs-human'
+                    ? t(aiEnabled ? 'Waiting for a reply. You can keep using AI chat.' : 'Waiting for support')
+                    : t('Start a conversation with the team.')}</p>
+                  {humanSupportStatus !== 'open' && humanSupportStatus !== 'needs-human' && (
+                    <button type="button" onClick={() => onRequestSupport ? onRequestSupport(t(supportCopy.request)) : setPreviewContactOpen(true)}>
+                      {t('Contact the team', 'Kontakt teamet')}
+                    </button>
+                  )}
+                </div>
+              )}
               {activePortalPanel === 'tasks' && showSupportPage ? (
                 <div className={`widget-panel-page widget-panel-page--tasks widget-page-design ticket-layout-${flow.ticketLayout}`} style={pageStyle}>
                   <div className="widget-page-heading">{pageIcon}<div><h4>{flow.ticketTitle}</h4><p>{flow.ticketDescription}</p></div></div>
@@ -1248,7 +1261,7 @@ export default function WidgetPreview({
                       key={msg.id}
                       className={`message ${getMessageSurfaceClasses(bodyStyle)} message-${getMessageRole(msg)} message--${getMessageRole(msg)} ${getMessageClassName(msg)}`}
                     >
-                      <div className="message-content">{enablePreviewChat && msg.id.startsWith('preview-') ? t(msg.text) : msg.id === 'initial-runtime-message' ? t("Hi! How can we help you?", "Hei! Hva kan vi hjelpe deg med?") : msg.text}</div>
+                      <div className="message-content">{enablePreviewChat && msg.id.startsWith('preview-') ? t(msg.text) : msg.id === 'initial-runtime-message' ? t("Hi! How can we help you?", "Hei! Hva kan vi hjelpe deg med?") : supportMessageText(msg, supportCopy, t)}</div>
                       {(bodyStyle.showTimestamps || (bodyStyle.showReadReceipts && !msg.isBot)) && (
                         <div className="message-meta">
                           {bodyStyle.showTimestamps && (

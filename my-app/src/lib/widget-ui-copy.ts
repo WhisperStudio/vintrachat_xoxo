@@ -1,5 +1,8 @@
 // Shared interface copy translated together with the published customer content.
 export const WIDGET_UI_COPY: string[] = [
+  "I would like to speak to a team member.", "Enter your contact details to send your request to the team.",
+  "Your request has been sent. A team member will reply here when available.",
+  "A team member has taken over the conversation.", "The chat has been returned to the AI assistant.",
   "Contact the team", "Leave your details and we will help you from here.",
   "Send to team", "Message sent to the team.", "Replies from the team arrive in this conversation.",
   "View details", "Loading updates...", "Updates from the team will appear here.",

@@ -19,6 +19,9 @@ const user = uid => ({ uid, emailVerified: true, reload: async () => {}, getIdTo
 function provider({ profile = async u => ({ id: u.uid, businessId: u.uid }), business = async id => ({ id }) } = {}) {
   const slots = [];
   const auth = { currentUser: null };
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  const changed = (prev, next) => !prev || next.some((item, i) => item !== prev[i]);
   let index = 0, listener;
   const React = {
     createContext: () => ({ Provider: 'Provider' }),
@@ -33,15 +36,24 @@ function provider({ profile = async u => ({ id: u.uid, businessId: u.uid }), bus
       if (!(i in slots)) slots[i] = { current: initial };
       return slots[i];
     },
-    useCallback: fn => fn,
-    useEffect: fn => { if (!listener) fn(); },
+    useCallback: (fn, deps) => {
+      const i = index++;
+      if (changed(slots[i]?.deps, deps)) slots[i] = { fn, deps };
+      return slots[i].fn;
+    },
+    useEffect: (fn, deps) => {
+      const i = index++;
+      if (!changed(slots[i]?.deps, deps)) return;
+      slots[i]?.cleanup?.();
+      slots[i] = { deps, cleanup: fn() };
+    },
   };
   const service = {
     setupAuthListener: fn => { listener = fn; return () => {}; },
     getCurrentUser: profile, getBusinessInfo: business,
     signOut: async () => listener(null),
   };
-  const context = { exports: {}, console, Error, setTimeout: () => 1, clearTimeout: () => {},
+  const context = { exports: {}, console, Error, window, document, setTimeout: () => 1, clearTimeout: () => {},
     require: name => {
       if (name === '@/lib/customer-errors') return { customerErrorMessage: () => 'Please try again.', reportCustomerError: () => {} };
       if (name === 'react') return { ...React, default: React };
@@ -53,8 +65,78 @@ function provider({ profile = async u => ({ id: u.uid, businessId: u.uid }), bus
   vm.runInNewContext(source, context);
   const read = () => { index = 0; return context.exports.AuthProvider({ children: null }).props.value; };
   read();
-  return { read, emit: u => { auth.currentUser = u; listener(u); } };
+  const switchTabs = () => {
+    document.visibilityState = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.visibilityState = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  };
+  return { read, switchTabs, emit: u => { auth.currentUser = u; listener(u); } };
 }
+
+test('returning to admin after verification does not reopen the full-page loader', async () => {
+  const session = provider();
+  const account = { ...user('alice'), emailVerified: false };
+  session.emit(account);
+  await settle();
+  assert.equal(session.read().isAuthenticated, false);
+  let reloads = 0;
+  account.reload = async () => { reloads++; account.emailVerified = true; };
+  session.switchTabs();
+  await settle();
+  const ready = session.read();
+  assert.equal(ready.isAuthenticated, true);
+  for (let i = 0; i < 3; i++) {
+    session.switchTabs();
+    const state = session.read();
+    assert.equal(state.loading, false);
+    assert.equal(state.dbUser, ready.dbUser);
+    assert.equal(state.business, ready.business);
+    await settle();
+  }
+  assert.equal(reloads, 1);
+});
+
+test('same-account revalidation keeps the workspace mounted and switching accounts clears it immediately', async () => {
+  const session = provider();
+  const account = user('alice');
+  session.emit(account);
+  await settle();
+  const ready = session.read();
+  const pending = deferred();
+  account.reload = () => pending.promise;
+  session.emit(account);
+  const refreshing = session.read();
+  assert.equal(refreshing.loading, false);
+  assert.equal(refreshing.dbUser, ready.dbUser);
+  assert.equal(refreshing.business, ready.business);
+  session.emit(user('bob'));
+  assert.equal(session.read().loading, true);
+  assert.equal(session.read().business, null);
+  pending.resolve();
+  await settle();
+  assert.equal(session.read().business.id, 'bob');
+});
+
+test('failed revalidation cannot leave a previous workspace accessible', async () => {
+  let allowed = true;
+  const session = provider({ profile: async u => {
+    if (!allowed) throw new Error('Access denied');
+    return { id: u.uid, businessId: 'workspace' };
+  } });
+  session.emit(user('alice'));
+  await settle();
+  assert.equal(session.read().isAuthenticated, true);
+  allowed = false;
+  await session.read().refreshCurrentUser();
+  const state = session.read();
+  assert.equal(state.loading, false);
+  assert.equal(state.isAuthenticated, false);
+  assert.equal(state.business, null);
+  assert.equal(state.dbUser, null);
+  assert.ok(state.error);
+});
 
 test('profile server failure retains the session, denies workspace access, and supports retry', async () => {
   let failed = true;

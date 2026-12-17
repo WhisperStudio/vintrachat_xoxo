@@ -1,6 +1,7 @@
 import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import { getConversationCardAction, normalizeConversationCards } from '@/lib/conversation-cards'
 import { getBuiltinWidgetTranslations } from '@/lib/widget-builtin-translations.mjs'
+import { supportCopy, supportMessageText } from '@/lib/widget-support-copy.mjs'
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
 import { getWidgetMotionClasses } from '@/lib/widget-motion'
 import { getMessageSurfaceClasses, getSurfaceClasses } from '@/lib/surface-design'
@@ -1113,7 +1114,7 @@ export async function GET(
     supportSnapshot: '',
     supportTypingAt: '',
     awaitingVisitorName: Boolean(storedHandoffValue && storedHandoffValue.open),
-    pendingHumanSupportText: '',
+    pendingHumanSupportText: storedHandoffValue ? storedHandoffValue.pendingText : '',
     handoffFormOpen: Boolean(storedHandoffValue && storedHandoffValue.open),
     handoffName: storedContactValue ? storedContactValue.name : (storedHandoffValue ? storedHandoffValue.name : ''),
     handoffEmail: storedContactValue ? storedContactValue.email : (storedHandoffValue ? storedHandoffValue.email : ''),
@@ -1793,13 +1794,12 @@ export async function GET(
     );
   }
 
+  var supportCopy = ${serializeForJs(supportCopy)};
+  var supportMessageText = ${supportMessageText.toString()};
   function getMessagesMarkup(config) {
     var bodyStyle = (config && config.bodyStyle) || {};
     var typingIconMarkup = renderConfiguredWidgetIconSlot(getInterfaceIcon('aiIcon', getInterfaceIcon('heroIcon', '')));
     var supportTypingIconMarkup = renderConfiguredWidgetIconSlot(getInterfaceIcon('supportIcon', ''));
-    var waitingLine = state.activePanel === 'support' && state.supportStatus === 'needs-human'
-      ? '<div class="chat-status-line">Waiting for a support assistant</div>'
-      : '';
     var typingMarkup = state.sending && state.activePanel === 'chats' && !state.awaitingVisitorName
       ? '<div class="message message-bot message--assistant message-typing" aria-live="polite" aria-label="Assistant is typing">' + (typingIconMarkup ? '<span class="message-role-icon">' + typingIconMarkup + '</span>' : '') + '<div class="typing-dots"><span></span><span></span><span></span></div></div>'
       : '';
@@ -1808,10 +1808,11 @@ export async function GET(
       : '';
 
     if (!state.messages.length) {
-      return waitingLine + '<div class="message message-bot">' + escapeHtml(uiText('Chat is ready. Send a message to start.')) + '</div>' + typingMarkup + supportTypingMarkup;
+      if (state.activePanel === 'support') return supportTypingMarkup;
+      return '<div class="message message-bot">' + escapeHtml(uiText('Chat is ready. Send a message to start.')) + '</div>' + typingMarkup + supportTypingMarkup;
     }
 
-    return waitingLine + state.messages.map(function (msg) {
+    return state.messages.map(function (msg) {
       var roleClass = msg.role === 'assistant'
         ? 'message-bot'
         : msg.role === 'support'
@@ -1822,7 +1823,7 @@ export async function GET(
       if (msg.role === 'system') {
         return (
           '<div class="' + classes(['message', roleClass]) + '">' +
-            escapeHtml(msg.text) +
+            escapeHtml(supportMessageText(msg, supportCopy, uiText)) +
           '</div>'
         );
       }
@@ -1838,7 +1839,7 @@ export async function GET(
 
       return (
         '<div class="' + classes(['message', getMessageSurfaceClasses(bodyStyle), roleClass, 'message--' + msg.role]) + '">' +
-          '<div class="message-content">' + escapeHtml(msg.text) + '</div>' +
+          '<div class="message-content">' + escapeHtml(supportMessageText(msg, supportCopy, uiText)) + '</div>' +
           getMessageAttachmentsMarkup(msg) +
           ((bodyStyle.showTimestamps || (bodyStyle.showReadReceipts && msg.role === 'user')) ? (
             '<div class="message-meta">' +
@@ -2041,7 +2042,7 @@ export async function GET(
   function getHandoffOverlayMarkup() {
     if (!state.awaitingVisitorName) return '';
 
-    var contactMarkup = state.contactSaved
+    var contactMarkup = state.contactSaved && !validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone })
       ? '<p class="widget-panel-empty">Using your saved contact details.</p>'
       : '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'nameLabel', 'Name')) + '</span><input type="text" class="widget-handoff-input" data-handoff-field="name" value="' + escapeHtml(state.handoffName) + '" placeholder="Your name" autocomplete="name" /></label>' +
         (getFlow().showEmail ? '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'emailLabel', 'Email')) + '</span><input type="email" class="widget-handoff-input" data-handoff-field="email" value="' + escapeHtml(state.handoffEmail) + '" placeholder="you@example.com" autocomplete="email" /></label>' : '') +
@@ -2070,10 +2071,10 @@ export async function GET(
 
   function clearSupportState() {
     setSupportStatus('');
-    state.sessionId = '';
+    state.supportSessionId = '';
     state.supportSnapshot = '';
     state.supportTypingAt = '';
-    writeStoredSessionId('');
+    window.localStorage.removeItem('vintra-support-session:' + WIDGET_KEY);
   }
 
   function stopSupportPolling() {
@@ -2085,26 +2086,21 @@ export async function GET(
   }
 
   var lastSupportPollAt = 0;
+  var supportPollInFlight = false;
   async function syncSupportChat() {
+    if (supportPollInFlight || state.sending) return;
     if (document.hidden || (!state.open && Date.now() - lastSupportPollAt < 15000)) return;
     lastSupportPollAt = Date.now();
     if (!getFlow().supportEnabled) return;
     if (!state.sessionId) return;
-    if (state.sending) return;
-
+    var session = state.supportSessionId || state.sessionId;
+    supportPollInFlight = true;
     try {
-      var response = await fetch(
-        ORIGIN + '/api/widget/support?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.supportSessionId || state.sessionId),
-        {
-          mode: 'cors',
-          headers: {
-            'X-Vintra-Embed-Token': EMBED_TOKEN,
-            'X-Vintra-Fingerprint': FINGERPRINT_LIGHT,
-            ...(CAPTCHA_TOKEN ? { 'X-Vintra-Captcha-Token': CAPTCHA_TOKEN } : {}),
-            ...(DEBUG_MODE ? { 'X-Vintra-Debug': '1' } : {})
-          }
-        }
+      var response = await fetchWithEmbedToken(
+        ORIGIN + '/api/widget/support?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(session),
+        { mode: 'cors' }
       );
+      if (state.sending || session !== (state.supportSessionId || state.sessionId)) return;
 
       if (response.status === 404) {
         stopSupportPolling();
@@ -2178,6 +2174,8 @@ export async function GET(
       render();
     } catch (error) {
       setDebug('Support sync failed\\n' + (error && error.message ? error.message : String(error)));
+    } finally {
+      supportPollInFlight = false;
     }
   }
 
@@ -2201,7 +2199,7 @@ export async function GET(
         mode: 'cors',
         body: JSON.stringify({
           widgetKey: WIDGET_KEY,
-          sessionId: state.sessionId,
+          sessionId: state.supportSessionId || state.sessionId,
           typing: Boolean(isTyping)
         })
       }, true);
@@ -2315,16 +2313,27 @@ export async function GET(
     }, 450);
   }
 
+  function openSupportForm(text) {
+    state.pendingHumanSupportText = text || uiText(supportCopy.request);
+    state.awaitingVisitorName = true;
+    state.handoffFormOpen = true;
+    writeStoredHandoffValue({
+      open: true, name: state.handoffName, email: state.handoffEmail,
+      phone: state.handoffPhone, pendingText: state.pendingHumanSupportText
+    });
+    render();
+  }
+
   async function submitHumanHandoff() {
     var name = String(state.handoffName || '').trim();
     var email = getFlow().showEmail ? String(state.handoffEmail || '').trim() : '';
     var phone = getFlow().showPhone ? String(state.handoffPhone || '').trim() : '';
-    var pendingText = String(state.pendingHumanSupportText || '').trim();
+    var pendingText = String(state.pendingHumanSupportText || '').trim() || uiText(supportCopy.request);
 
     if (!getFlow().supportEnabled) return;
     var contactError = validateContact(getFlow(), { name: name, email: email, phone: phone });
     if (contactError) { state.error = contactError; render(); return; }
-    if (!pendingText || state.sending) return;
+    if (state.sending) return;
 
     state.sending = true;
     state.error = '';
@@ -2372,6 +2381,9 @@ export async function GET(
         throw new Error(humanSupportJson && humanSupportJson.error ? humanSupportJson.error : 'Failed to process chat');
       }
 
+      if (!humanSupportJson.supportRequested && !humanSupportJson.humanRequestQueued) {
+        throw new Error(humanSupportJson.reply || 'Failed to process chat');
+      }
       state.sessionId = humanSupportJson.sessionId || state.sessionId;
       writeStoredSessionId(state.sessionId);
       state.countryCode = String(humanSupportJson.countryCode || state.countryCode || '').toUpperCase();
@@ -2386,39 +2398,24 @@ export async function GET(
       state.activeConversationCardId = '';
       state.starterCardPageIndex = 0;
       state.supportTypingAt = '';
-      setSupportStatus('needs-human');
+      setSupportStatus(humanSupportJson.status || 'needs-human');
       state.supportSessionId = state.sessionId;
       window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
 
-      var humanSupportAck = {
-        id: 'assistant-' + Date.now(),
-        role: 'assistant',
-        text: String(humanSupportJson.reply || 'Takk for info, jeg har flagget det inn til et menneske. Mens vi venter, er det noe annet du lurer på?'),
-        createdAt: new Date().toISOString()
-      };
-
-      updateSupportMessages(state.aiMessages.concat([humanSupportAck]));
+      if (humanSupportJson.humanRequestQueued) {
+        var createdAt = new Date().toISOString();
+        updateSupportMessages([
+          { id: 'request-' + createdAt, role: 'user', text: pendingText, createdAt: createdAt },
+          { id: 'ack-' + createdAt, role: 'assistant', text: humanSupportJson.reply || supportCopy.queued, createdAt: createdAt }
+        ]);
+      }
       state.sending = false;
       switchChannel('support');
-      state.supportSnapshot = JSON.stringify({
-        status: 'needs-human',
-        messageCount: Number(humanSupportJson.messageCount || state.messages.length || 0),
-        messages: state.messages.map(function (msg) {
-          return {
-            id: msg.id,
-            role: msg.role,
-            text: msg.text,
-            createdAt: msg.createdAt,
-          };
-        }),
-      });
-
+      state.supportSnapshot = '';
       startSupportPolling();
-      if (humanSupportJson.humanAvailable) void loadTasks();
+      void syncSupportChat();
+      if (isTasksTabEnabled()) void loadTasks();
     } catch (error) {
-      updateMessages(state.messages.filter(function (message) {
-        return message.id !== userMessageId;
-      }));
       state.error = error instanceof Error ? error.message : 'Failed to process chat';
     } finally {
       void updateVisitorTyping(false);
@@ -2458,7 +2455,7 @@ export async function GET(
   async function fetchWithEmbedToken(url, options, retryOnForbidden) {
     await loadEmbedToken();
 
-    var nextOptions = options || {};
+    var nextOptions = { ...options };
     nextOptions.headers = {
       ...widgetHeaders(),
       ...(nextOptions.headers || {})
@@ -2793,7 +2790,7 @@ export async function GET(
         CAPTCHA_TOKEN = '';
         render(); focusComposerInput(); return;
       }
-      if (button.classList.contains('widget-start-support')) { state.awaitingVisitorName = true; state.handoffFormOpen = true; render(); return; }
+      if (button.classList.contains('widget-start-support')) { openSupportForm(state.inputValue.trim()); return; }
       if (button.hasAttribute('data-widget-panel')) {
         if (state.awaitingVisitorName || state.feedbackOpen) { closeActiveForm(); return; }
         var nextPanel = String(button.getAttribute('data-widget-panel') || 'chats');
@@ -3000,7 +2997,15 @@ export async function GET(
       ? getTaskPanelMarkup()
       : (showStarterCards ? starterCardsMarkup : '<div class="widget-message-thread" role="log" aria-live="polite">' + getMessagesMarkup(config) + '</div>' + getFaqSuggestionsMarkup());
 
-    if (state.activePanel === 'support') panelMarkup = '<div class="widget-support-intro"><strong>Human support</strong><p>' + (state.supportStatus === 'open' ? 'Connected to the team' : state.supportStatus === 'needs-human' ? 'Waiting for a reply. You can keep using AI chat.' : 'Start a conversation with the team.') + '</p>' + (state.supportStatus !== 'open' && state.supportStatus !== 'needs-human' ? '<button type="button" class="widget-start-support">Contact the team</button>' : '') + '</div>' + panelMarkup;
+    if (state.activePanel === 'support') {
+      var supportIntro = state.supportStatus === 'open' ? 'Connected to the team'
+        : state.supportStatus === 'needs-human'
+          ? (state.assistantEnabled ? 'Waiting for a reply. You can keep using AI chat.' : 'Waiting for support')
+          : 'Start a conversation with the team.';
+      panelMarkup = '<div class="widget-support-intro"><strong>Human support</strong><p role="status">' +
+        escapeHtml(supportIntro) + '</p>' + (hasResumableSupportStatus(state.supportStatus) ? '' :
+          '<button type="button" class="widget-start-support">Contact the team</button>') + '</div>' + panelMarkup;
+    }
     mount.className = 'vintra-widget vintra-root position-' + position;
     applyViewportStateToMount();
     var shouldShowWidget = state.open;
@@ -3254,7 +3259,7 @@ export async function GET(
     }
 
     var inHumanSupportMode = state.activePanel === 'support' && (state.supportStatus === 'open' || state.supportStatus === 'needs-human');
-    if (state.activePanel === 'support' && !inHumanSupportMode) { state.awaitingVisitorName = true; state.handoffFormOpen = true; render(); return; }
+    if (state.activePanel === 'support' && !inHumanSupportMode) { openSupportForm(text); return; }
     var userMessageId = 'user-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
     updateMessages(state.messages.concat([
       {
@@ -3363,7 +3368,7 @@ export async function GET(
         }
         startSupportPolling();
       } else {
-        updateMessages(
+        if (!json.supportRequested && !json.humanRequestQueued) updateMessages(
           state.messages.concat([
             {
               id: 'assistant-' + Date.now(),
@@ -3375,16 +3380,7 @@ export async function GET(
         );
 
         if (json.visitorNameRequired) {
-          state.awaitingVisitorName = true;
-          state.handoffFormOpen = true;
-          state.pendingHumanSupportText = text;
-          writeStoredHandoffValue({
-            open: true,
-            name: state.handoffName,
-            email: state.handoffEmail,
-            phone: state.handoffPhone,
-            pendingText: text
-          });
+          openSupportForm(text);
         }
 
         if (json.feedbackFormRequested) {
@@ -3401,13 +3397,14 @@ export async function GET(
         }
 
         if (json.supportRequested || json.humanRequestQueued) {
-          setSupportStatus('needs-human');
+          setSupportStatus(json.status || 'needs-human');
           state.supportSessionId = state.sessionId;
           window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
           state.sending = false;
           switchChannel('support');
           startSupportPolling();
-          if (json.humanAvailable) void loadTasks();
+          void syncSupportChat();
+          if (isTasksTabEnabled()) void loadTasks();
         }
       }
     } catch (error) {

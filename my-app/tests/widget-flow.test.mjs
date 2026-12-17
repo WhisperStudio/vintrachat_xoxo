@@ -1,5 +1,9 @@
 import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '../src/lib/widget-channels.mjs';
 import { getBuiltinWidgetTranslations } from '../src/lib/widget-builtin-translations.mjs';
+import { supportCopy, supportMessageText } from '../src/lib/widget-support-copy.mjs';
+import { isHumanSupportRequest } from '../src/lib/assistant-answer-policy.mjs';
+import { memoryDb } from './notification-memory-db.mjs';
+import { FieldValue } from 'firebase-admin/firestore';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -70,7 +74,7 @@ function exportedScript() {
   return vm.runInNewContext(template, {
     widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
-    getWidgetChannels, normalizeChannelPlacement, safeMascotUrl,
+    getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
     widgetStyles: '', ORB_ICON_SVG: '', installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup,
     getBuiltinWidgetTranslations, getWidgetPageStyle, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact, getContextualWidgetSuggestions,
     ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
@@ -88,6 +92,101 @@ function installedFunctions(...names) {
   assert.equal(declarations.length, names.length);
   return declarations.join('\n');
 }
+
+test('only team takeover events get visitor-facing wording, including old transcripts', () => {
+  const translations = getBuiltinWidgetTranslations('no');
+  const t = text => translations[text] || text;
+  for (const text of [supportCopy.accepted, 'The chat has been handed over to human support.', 'Du har tatt over samtalen']) {
+    assert.equal(supportMessageText({ role: 'system', text }, supportCopy, t), 'En medarbeider har tatt over samtalen.');
+    for (const role of ['user', 'support']) assert.equal(supportMessageText({ role, text }, supportCopy, t), text);
+  }
+  assert.match(supportMessageText({ role: 'assistant', text: supportCopy.queued }, supportCopy, t), /Forespørselen er sendt/);
+});
+
+test('installed support form sends a request from the button or the actual typed message', async () => {
+  const state = { activePanel: 'support', handoffName: 'Ada', messages: [], channelDrafts: {}, inputValue: '' };
+  const sent = [];
+  const context = {
+    state, supportCopy, getWidgetChannels, uiText: text => getBuiltinWidgetTranslations('no')[text],
+    getFlow: () => resolveWidgetFlow(), validateContact: validateWidgetContact, render() {},
+    writeStoredHandoffValue() {}, writeStoredContactValue() {}, writeStoredDraftValue() {}, writeStoredSessionId() {},
+    WIDGET_KEY: 'widget', ORIGIN: '', document: { title: 'Test' }, window: { location: {}, localStorage: { setItem() {} } },
+    setSupportStatus(status) { state.supportStatus = status; }, updateSupportMessages(messages) { state.messages = messages; },
+    startSupportPolling() {}, syncSupportChat() {}, isTasksTabEnabled: () => false, updateVisitorTyping() {},
+    fetchWithEmbedToken: async (_, options) => {
+      sent.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ sessionId: 'test', humanRequestQueued: true, humanAvailable: false }) };
+    },
+  };
+  vm.runInNewContext(installedFunctions('openSupportForm', 'submitHumanHandoff', 'switchChannel'), context);
+  for (const text of ['', 'Hvor er bestillingen min?']) {
+    context.openSupportForm(text);
+    await context.submitHumanHandoff();
+    assert.equal(state.error, '');
+    assert.equal(sent.at(-1).supportRequestText, text || 'Jeg vil gjerne snakke med en medarbeider.');
+    assert.equal(state.supportStatus, 'needs-human');
+    assert.equal(state.messages[1].text, supportCopy.queued);
+  }
+});
+
+test('chat API queues explicit requests without AI or a recent staff heartbeat and preserves accepted chats', async () => {
+  const db = memoryDb();
+  await db.doc('businesses/b').set({});
+  const ref = db.doc('businesses/b/supportChats/session');
+  let presence = false;
+  let aiCalls = 0;
+  const modules = {
+    'next/server': { NextResponse: Response },
+    'firebase-admin/firestore': { FieldValue },
+    '@/lib/firebase-admin': { adminDb: db },
+    '@/lib/widget-support-copy.mjs': { supportCopy },
+    '@/lib/widget-flow.mjs': { resolveWidgetFlow, validateWidgetContact },
+    '@/lib/assistant-answer-policy.mjs': { isHumanSupportRequest },
+    '@/lib/widget-request-budget.mjs': { allowWidgetRequest: () => true, boundedWidgetHistory: () => [] },
+    '@/lib/widget-security': { getClientIp: () => 'test', countCharacters: s => s.length },
+    '@/lib/widget.server': { getBusinessByWidgetKey: async () => ({
+      id: 'b', chatWidgetConfig: { settings: { tasksEnabled: true } }, chatAssistantConfig: { enabled: true },
+    }) },
+    '@/lib/widget-embed-token.server': { authorizeWidgetRequest: async () => ({ allowed: true }) },
+    '@/lib/widget-rate-limit.server': { enforceWidgetRateLimit: async () => ({ allowed: true }) },
+    '@/lib/billing/usage.mjs': { reserveUsage: async () => ({ allowed: true, isNewConversation: false }) },
+    '@/lib/subscription': { getTodayUsageKey: () => 'today' },
+    '@/lib/chat-analytics': { getAnalyticsDayKey: () => 'today', getAnalyticsHourKey: () => '10' },
+    '@/lib/widget-support-presence.server': { hasAvailableSupportAgent: async () => presence },
+    '@/lib/notifications.server': { saveChatWithNotifications: (chat, data) => chat.set(data) },
+    '@/lib/chat-prompt': { fallbackSupportKeywords: [], chatPrompt: () => { aiCalls++; } },
+  };
+  const source = fs.readFileSync(new URL('../src/app/api/widget/chat/route.ts', import.meta.url), 'utf8');
+  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const api = {};
+  vm.runInNewContext(js, { exports: api, require: key => modules[key] || {}, Buffer, crypto, console });
+  const post = async body => {
+    const response = await api.POST(new Request('https://example.test', { method: 'POST',
+      body: JSON.stringify({ widgetKey: 'widget', sessionId: 'session', channel: 'ai', ...body }) }));
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const message = 'Kan jeg snakke med et menneske om et problem?';
+  const prompt = await post({ message });
+  assert.equal(prompt.reply, supportCopy.contact);
+  assert.equal(prompt.visitorNameRequired, true);
+  assert.equal((await ref.get()).exists, false);
+  const form = { requestHumanSupport: true, visitorName: 'Ada', supportRequestText: message };
+  const queued = await post(form);
+  assert.equal(queued.reply, supportCopy.queued);
+  assert.equal(queued.humanAvailable, false);
+  assert.equal(queued.supportRequested, true);
+  assert.equal((await ref.get()).data().status, 'needs-human');
+  await ref.update({ status: 'open' });
+  assert.equal((await post(form)).status, 'open');
+  assert.equal((await post({ message: 'Et menneske' })).status, 'open');
+  assert.equal((await ref.get()).data().messages.length, 2);
+  presence = true;
+  const direct = await post({ sessionId: 'other', message: 'Jeg vil ha et menneske', visitorName: 'Ada' });
+  assert.equal(direct.reply, supportCopy.queued);
+  assert.equal(direct.status, 'needs-human');
+  assert.equal(aiCalls, 0);
+});
 
 test('installed channel switching preserves both conversations and drafts while support replies arrive', () => {
   const state = { assistantEnabled: true, activePanel: 'chats', sending: false, messages: [{ text: 'AI answer' }], aiMessages: [], supportMessages: [], inputValue: 'AI draft', channelDrafts: {}, error: '' };

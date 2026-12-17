@@ -377,9 +377,12 @@ export function createNotificationService(
         return true;
       });
       const merged = [...previousMessages, ...additions];
+      // Staff may accept or return the conversation while a visitor is sending.
+      const currentStatus = chat.data()?.status;
+      const preserveStatus = currentStatus && (append || (currentStatus === 'open' && data.status === 'needs-human'));
       tx.set(
         ref,
-        { ...data, messages: merged, messageCount: merged.length },
+        { ...data, ...(preserveStatus ? { status: currentStatus } : {}), messages: merged, messageCount: merged.length },
         { merge: true },
       );
       entries.forEach((entry, index) => {

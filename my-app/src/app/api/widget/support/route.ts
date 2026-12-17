@@ -229,73 +229,18 @@ export async function POST(req: NextRequest) {
         })
       : { valid: false as const }
 
-    if (typing && !message) {
-      const chatRef = adminDb.collection('businesses').doc(business.id).collection('supportChats').doc(sessionId)
-      const snap = await chatRef.get()
-      const data = snap.data() || {}
-
-      if (snap.exists) {
-        await chatRef.update(
-          {
-            sessionId,
-            businessId: business.id,
-            widgetKey,
-            status: data.status || 'needs-human',
-            source: 'widget',
-            preview: data.preview || '',
-            visitorName: data.visitorName || null,
-            visitorEmail: data.visitorEmail || null,
-            visitorPhone: data.visitorPhone || null,
-            countryCode: countryCode || data.countryCode || null,
-            pageTitle: data.pageTitle || null,
-            pageUrl: data.pageUrl || null,
-            visitorTypingAt: FieldValue.serverTimestamp(),
-            visitorTypingBy: fingerprint || data.visitorTypingBy || null,
-            updatedAt: FieldValue.serverTimestamp(),
-          }
-        )
-      }
-
-      return NextResponse.json(
-        {
-          sessionId,
-          status: data.status || 'needs-human',
-          messageCount: Number(data.messageCount || 0),
-          visitorName: data.visitorName,
-          visitorEmail: data.visitorEmail,
-          visitorPhone: data.visitorPhone,
-          countryCode: data.countryCode || countryCode,
-          messages: Array.isArray(data.messages) ? data.messages.map(mapMessage) : [],
-        },
-        { headers }
-      )
-    }
-
     if (!message) {
       const chatRef = adminDb.collection('businesses').doc(business.id).collection('supportChats').doc(sessionId)
       const snap = await chatRef.get()
       const data = snap.data() || {}
 
+      // A typing update must never undo a concurrent acceptance or staff reply.
       if (snap.exists) {
-        await chatRef.update(
-          {
-            sessionId,
-            businessId: business.id,
-            widgetKey,
-            status: data.status || 'needs-human',
-            source: 'widget',
-            preview: data.preview || '',
-            visitorName: data.visitorName || null,
-            visitorEmail: data.visitorEmail || null,
-            visitorPhone: data.visitorPhone || null,
-            countryCode: countryCode || data.countryCode || null,
-            pageTitle: data.pageTitle || null,
-            pageUrl: data.pageUrl || null,
-            visitorTypingAt: FieldValue.delete(),
-            visitorTypingBy: FieldValue.delete(),
-            updatedAt: FieldValue.serverTimestamp(),
-          }
-        )
+        await chatRef.update({
+          visitorTypingAt: typing ? FieldValue.serverTimestamp() : FieldValue.delete(),
+          visitorTypingBy: typing ? fingerprint || data.visitorTypingBy || null : FieldValue.delete(),
+          updatedAt: FieldValue.serverTimestamp(),
+        })
       }
 
       return NextResponse.json(
