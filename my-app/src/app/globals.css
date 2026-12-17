@@ -798,3 +798,10 @@ html[data-theme='dark'] .badge.success, html[data-theme='dark'] .authCallout.suc
 .customerHostPanel nav a:hover { background: var(--brand-elevated); border-color: var(--brand-teal); }
 .customerHostPanel nav a span { color: var(--brand-blue); }
 @media (max-width: 600px) { .customerHost { left: 12px; bottom: 12px; } .customerHostToggle { padding: 3px; } .customerHostToggle > span { display: none; } }
+
+/* Keep mobile form fields at a non-zooming size on iOS. */
+@media (max-width: 640px) {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea) {
+    font-size: 16px !important;
+  }
+}

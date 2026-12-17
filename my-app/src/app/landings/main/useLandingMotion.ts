@@ -48,7 +48,7 @@ export function useLandingMotion(rootRef: RefObject<HTMLElement | null>) {
       lastTime = time
       target = Math.min(Math.max(target, 0), maxScroll())
       // Time-based damping gives the same soft braking at 60 and 120 Hz.
-      current += (target - current) * (1 - Math.exp(-delta / .19))
+      current += (target - current) * (1 - Math.exp(-delta / .28))
       if (Math.abs(target - current) < .5) current = target
       lastWritten = current
       window.scrollTo({ top: current, behavior: 'instant' })

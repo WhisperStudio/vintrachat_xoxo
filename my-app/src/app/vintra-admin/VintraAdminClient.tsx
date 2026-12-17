@@ -788,7 +788,12 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
   }
 
   const deleteBusiness = async () => {
-    if (!selectedBusiness || !confirmBusinessDelete || busy || !canAct) return
+    if (!selectedBusiness || !confirmBusinessDelete || busy) return
+    if (!canAct) {
+      setError('Oppgi en gyldig saksreferanse og bekreft det dokumenterte oppdraget øverst i Konto før du sletter.')
+      document.getElementById('vintraAdminCaseId')?.focus()
+      return
+    }
     const target = selectedBusiness.name || selectedBusiness.id
     if (!mayDiscard() || window.prompt('Skriv «' + target + '» for å slette bedriften og tilhørende kontoer permanent.') !== target) return
     setBusy(true)
@@ -1202,7 +1207,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                 <div className="vintraAdminSection">
                   <h3>Administrer brukere og kategorier</h3>
                   <p>Endring av kategorier og permanent sletting krever et eget dokumentert oppdrag.</p>
-                  <label>Saksreferanse<input placeholder="V-1042" value={caseId} maxLength={48} onChange={e => { setCaseId(e.target.value); setAuthorized(false) }} /></label>
+                  <label>Saksreferanse<input id="vintraAdminCaseId" placeholder="V-1042" value={caseId} maxLength={48} onChange={e => { setCaseId(e.target.value); setAuthorized(false) }} /></label>
                   <label className="vintraAdminConfirmRow"><input type="checkbox" checked={authorized} disabled={!/^[\w-]{3,48}$/.test(instruction.caseId)} onChange={e => setAuthorized(e.target.checked)} /> Jeg har kontrollert oppdraget for {selectedBusiness.name}.</label>
                 </div>
                 {!setup.deleting && <>
@@ -1325,11 +1330,14 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                 <div className="vintraAdminSection">
                   <div className="vintraAdminSectionHeader">
                     <div>
-                      <h3>Slett bedrift</h3>
-                      <p>Sletter bedriften, chatter, vedlegg, logger, oppgaver og kontoer som bare tilhører denne bedriften. Delte kontoer og Vintra-administratorer beholdes. Avslutt eventuelle abonnementer først.</p>
+                      <h3>{setup.deleting ? 'Fortsett sletting' : 'Slett bedrift'}</h3>
+                      <p>{setup.deleting
+                        ? 'Slettingen ble startet, men ikke fullført. Fortsett her for å rydde opp i gjenværende data.'
+                        : 'Sletter bedriften, chatter, vedlegg, logger, oppgaver og kontoer som bare tilhører denne bedriften. Delte kontoer og Vintra-administratorer beholdes. Avslutt eventuelle abonnementer først.'}</p>
                     </div>
-                    <span className="vintraAdminStatus status-offline">Permanent sletting</span>
+                    <span className="vintraAdminStatus status-offline">{setup.deleting ? 'Sletting pågår' : 'Permanent sletting'}</span>
                   </div>
+                  {!canAct && <p className="vintraAdminHint">Før du kan fortsette, skriv saksreferansen og bekreft oppdraget øverst i Konto.</p>}
                   <label className="vintraAdminConfirmRow">
                     <input
                       type="checkbox"
@@ -1342,10 +1350,10 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
                     type="button"
                     className="vintraAdminButton danger"
                     onClick={() => void deleteBusiness()}
-                    disabled={busy || !canAct || !confirmBusinessDelete}
+                    disabled={busy || !confirmBusinessDelete}
                   >
                     <FiTrash2 />
-                    Slett bedrift
+                    {setup.deleting ? 'Fortsett permanent sletting' : 'Slett bedrift'}
                   </button>
                 </div>
 

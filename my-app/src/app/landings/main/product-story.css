@@ -133,6 +133,17 @@ html.vintra-story-scroll { scroll-behavior: smooth; scroll-padding-top: 110px; }
 .storyHostWords { border-left: 2px solid var(--brand-teal); padding: 6px 0 6px 18px; animation: storyMessageEnter .7s ease both; }
 .storyHostWords small { color: var(--brand-teal); font-size: 8px; letter-spacing: .14em; }
 .storyHostWords p { color: var(--brand-secondary); margin: 6px 0 0; font-size: 13px; line-height: 1.75; }
+.productLanding .storyActualWidget .floating-chat-preview {
+  --chat-primary: var(--brand-teal) !important;
+  --chat-secondary: var(--brand-text) !important;
+  --chat-bg: var(--brand-surface) !important;
+  --chat-bot-bg: var(--brand-elevated) !important;
+  --chat-text: var(--brand-text) !important;
+  --chat-border: var(--brand-border) !important;
+  --chat-on-primary: var(--brand-on-teal) !important;
+  --chat-on-secondary: var(--brand-on-teal) !important;
+  --chat-on-bot: var(--brand-text) !important;
+}
 .storyDemoNote { display: block; padding-top: 12px; text-align: center; font-size: 9px; color: var(--brand-secondary); }
 .storyBridge { padding: 90px 24px 110px; max-width: 760px; margin: auto; text-align: center; }
 .storyBridge .storyActions { justify-content: center; }

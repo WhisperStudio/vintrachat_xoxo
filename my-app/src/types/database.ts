@@ -345,6 +345,19 @@ export interface BusinessFeedback {
   createdAt: Date;
 }
 
+export type VintraFeedbackCategory = 'review' | 'comment' | 'bug' | 'feature' | 'irritation' | 'other';
+
+export interface VintraFeedback {
+  id: string;
+  category: VintraFeedbackCategory;
+  message: string;
+  rating?: number;
+  userId: string;
+  userName?: string;
+  userEmail?: string;
+  createdAt: string;
+}
+
 // Chat Widget config
 export interface ChatWidgetConfig {
   // Plan and billing

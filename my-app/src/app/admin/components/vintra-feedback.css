@@ -1,0 +1,191 @@
+.vintraFeedbackSections {
+  display: grid;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.vintraFeedbackCard,
+.vintraFeedbackInbox {
+  color: var(--admin-text);
+}
+
+.vintraFeedbackCard .adminSectionHeader h2,
+.vintraFeedbackInbox .adminSectionHeader h2 {
+  margin: 0;
+  color: var(--admin-text);
+  font-size: 19px;
+}
+
+.vintraFeedbackCard .adminSectionHeader p,
+.vintraFeedbackInbox .adminSectionHeader p {
+  margin: 6px 0 0;
+  color: var(--admin-muted);
+  line-height: 1.6;
+}
+
+.vintraFeedbackDetails {
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+
+.vintraFeedbackDetails > summary {
+  padding: 14px 16px;
+  color: var(--admin-accent);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.vintraFeedbackDetails[open] > summary {
+  border-bottom: 1px solid var(--admin-border);
+}
+
+.vintraFeedbackDetails form {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.vintraFeedbackDetails form > label {
+  display: grid;
+  gap: 7px;
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vintraFeedbackDetails :is(select, textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.vintraFeedbackDetails textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.vintraFeedbackRating {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.vintraFeedbackRating legend {
+  margin-bottom: 7px;
+  color: var(--admin-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vintraFeedbackRating button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--admin-border);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  color: var(--admin-muted);
+  cursor: pointer;
+}
+
+.vintraFeedbackRating svg,
+.vintraFeedbackEntryRating svg {
+  fill: transparent;
+}
+
+.vintraFeedbackRating svg.isSelected,
+.vintraFeedbackEntryRating svg.isSelected {
+  color: #d99715;
+  fill: #f5c451;
+}
+
+.vintraFeedbackFormFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.vintraFeedbackFormFooter button,
+.vintraFeedbackInbox .adminSectionHeader > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 14px;
+  border: 1px solid var(--admin-accent);
+  border-radius: 10px;
+  background: var(--admin-accent);
+  color: var(--brand-on-teal);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.vintraFeedbackFormFooter button:disabled,
+.vintraFeedbackInbox .adminSectionHeader > button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.vintraFeedbackSuccess,
+.vintraFeedbackError {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.vintraFeedbackSuccess { color: var(--admin-accent); }
+.vintraFeedbackError { color: #b42332; }
+
+.vintraFeedbackInbox > .adminSectionHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.vintraFeedbackInboxList {
+  display: grid;
+  gap: 12px;
+}
+
+.vintraFeedbackEntry {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--admin-border);
+  border-radius: 12px;
+  background: var(--admin-surface);
+}
+
+.vintraFeedbackEntryHeader,
+.vintraFeedbackEntryMeta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.vintraFeedbackEntryHeader strong { color: var(--admin-accent); }
+.vintraFeedbackEntryHeader time,
+.vintraFeedbackEntryMeta { color: var(--admin-muted); font-size: 12px; }
+.vintraFeedbackEntry p { margin: 0; color: var(--admin-text); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vintraFeedbackEntryRating { display: flex; gap: 3px; color: var(--admin-border); }
+
+@media (max-width: 600px) {
+  .vintraFeedbackDetails form { padding: 14px; }
+  .vintraFeedbackInbox > .adminSectionHeader { flex-direction: column; }
+}

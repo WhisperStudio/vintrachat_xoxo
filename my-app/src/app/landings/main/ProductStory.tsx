@@ -123,7 +123,7 @@ export default function ProductStory({ language }: { language: Language }) {
       else frame = 0
     }
     const update = () => {
-      const marker = window.scrollY + Math.min(window.innerHeight * .56, 650)
+      const marker = window.scrollY + Math.min(window.innerHeight * .5, 650)
       let index = 0
       positions.forEach((top,i) => { if (marker >= top) index = i })
       setActive(previous => previous === index ? previous : index)

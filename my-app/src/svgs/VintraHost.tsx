@@ -46,7 +46,7 @@ export default function VintraHost({ className, expression = 'happy', hardHat = 
     <g className="vintraHostArms" stroke="#D5E0E7" strokeWidth="2" fill={shell}>
       {hardHat ? <g className="vintraHostHammer">
 
-        <g transform="rotate(-16 35 137)">
+        <g transform="rotate(16 35 137)">
           <rect x="29" y="102" width="11" height="74" rx="4" fill="#A76B3D" stroke="#70462B" />
           <path d="M17 94H49V114H17L9 120L4 117L12 106L4 101L7 96Z" fill="#8FA6B7" stroke="#526878" strokeLinejoin="round" />
           <rect x="45" y="93" width="13" height="22" rx="3" fill="#D5E0E7" stroke="#526878" />

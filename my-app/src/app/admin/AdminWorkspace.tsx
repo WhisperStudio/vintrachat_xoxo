@@ -141,7 +141,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       'widgets',
       'websites',
       'settings',
-      ...(features.reviews ? ['feedback'] : []),
+      'feedback',
       'chats',
       'tasks',
       'builder',
@@ -492,7 +492,11 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
           {activeTab === 'feedback' && (
             <div ref={feedbackPanelRef}>
-              <AdminFeedbackPanel selectedWidgetKey={resolvedWidgetKey} />
+              <AdminFeedbackPanel
+                selectedWidgetKey={resolvedWidgetKey}
+                showReviews={features.reviews}
+                vintraAccess={vintraAccess === true}
+              />
             </div>
           )}
 

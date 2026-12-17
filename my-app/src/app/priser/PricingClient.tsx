@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { FiArrowRight, FiCheck, FiCreditCard, FiShield, FiZap } from 'react-icons/fi'
+import { FiArrowRight, FiCheck, FiChevronRight, FiCreditCard, FiHelpCircle, FiShield, FiZap } from 'react-icons/fi'
 import { useVintraLanguage } from '@/lib/i18n'
 import { billingEnglish } from './translations'
 import { siteConfig } from '@/lib/site-config'
@@ -148,11 +148,11 @@ export default function PricingClient({ configured, testMode, embedded = false }
             <tr><th scope="row">{t("Egne grensesnittikoner")}</th><td>—</td><td>{t("Inkludert")}</td><td>{t("Inkludert")}</td></tr>
           </tbody></table></div>
       </section>
-      <section className="billing-faq"><div><span className="billing-small">{t("GREIT Å VITE")}</span><h2>{t("Spørsmål om abonnement.")}</h2></div><div>
-        <details><summary>{t("Hva skjer når jeg når en grense?")}</summary><p>{t("Nye samtaler eller meldinger pauses når dagsgrensen er nådd. Kvotene deles av alle widgetene i bedriften og nullstilles ved midnatt UTC. Du får aldri en overraskende ekstraregning.")}</p></details>
-        <details><summary>{t("Kan jeg endre eller si opp abonnementet?")}</summary><p>{t("Ja. Velg «Si opp abonnement» under «Ditt abonnement» og bekreft hos Stripe. Du beholder tilgangen ut den betalte perioden. Bedriftens eier kan også endre abonnement i kundeportalen.")}</p></details>
-        <details><summary>{t("Hva skjer med widgetene ved nedgradering?")}</summary><p>{t("Dataene beholdes. Bare antallet widgeter som inngår i den nye planen er aktive. Betalte designeffekter slås av på Gratis, og teammedlemmer utover grensen mister tilgangen til abonnementet oppgraderes igjen.")}</p></details>
-        <details><summary>{t("Hvordan fungerer årsbetaling?")}</summary><p>{t("Du betaler for ti måneder og får tolv. Pro koster 2 990 kr per år, og Enterprise koster 9 990 kr per år. Hele beløpet betales ved starten av perioden.")}</p></details>
+      <section className="billing-faq"><div className="billing-faq-heading"><span className="billing-faq-icon" aria-hidden="true"><FiHelpCircle /></span><div><span className="billing-small">{t("GREIT Å VITE")}</span><h2>{t("Spørsmål om abonnement.")}</h2></div></div><div>
+        <details><summary><FiChevronRight aria-hidden="true" />{t("Hva skjer når jeg når en grense?")}</summary><p>{t("Nye samtaler eller meldinger pauses når dagsgrensen er nådd. Kvotene deles av alle widgetene i bedriften og nullstilles ved midnatt UTC. Du får aldri en overraskende ekstraregning.")}</p></details>
+        <details><summary><FiChevronRight aria-hidden="true" />{t("Kan jeg endre eller si opp abonnementet?")}</summary><p>{t("Ja. Velg «Si opp abonnement» under «Ditt abonnement» og bekreft hos Stripe. Du beholder tilgangen ut den betalte perioden. Bedriftens eier kan også endre abonnement i kundeportalen.")}</p></details>
+        <details><summary><FiChevronRight aria-hidden="true" />{t("Hva skjer med widgetene ved nedgradering?")}</summary><p>{t("Dataene beholdes. Bare antallet widgeter som inngår i den nye planen er aktive. Betalte designeffekter slås av på Gratis, og teammedlemmer utover grensen mister tilgangen til abonnementet oppgraderes igjen.")}</p></details>
+        <details><summary><FiChevronRight aria-hidden="true" />{t("Hvordan fungerer årsbetaling?")}</summary><p>{t("Du betaler for ti måneder og får tolv. Pro koster 2 990 kr per år, og Enterprise koster 9 990 kr per år. Hele beløpet betales ved starten av perioden.")}</p></details>
       </div></section>
       <footer className="billing-footer"><Link href="/terms">{t("Vilkår")}</Link><Link href="/policy">{t("Personvern")}</Link><a href={`mailto:${siteConfig.contact.email}`}>{t("Kontakt oss")}</a></footer>
     </div>

@@ -102,16 +102,16 @@
 .productLanding .storyMountainIntro .storyIntro h2 { max-width: 16ch; margin-inline: auto; }
 
 .storyMobileHint { display: none; }
-/* Native page scrolling keeps every chapter reachable, including on short phones. */
+/* Native scrolling keeps the chapter changes soft while still settling each slide. */
 @media (max-width: 900px) {
-  html.vintra-story-scroll { scroll-snap-type: y proximity; scroll-padding-top: 88px; }
+  html.vintra-story-scroll { scroll-snap-type: y proximity; scroll-padding: 10svh 0; }
   .productLanding .storyLayout { display: block; }
   .productLanding .storyVisual { display: none; }
   .storyChapters { display: block; }
   .productLanding .storyChapters .storyChapter {
     width: 100%; min-height: calc(100svh - 88px); max-width: 620px;
     margin: 0 auto; padding: 32px 0 56px; justify-content: flex-start;
-    scroll-snap-align: start; scroll-margin-top: 0;
+    scroll-snap-align: center; scroll-snap-stop: normal; scroll-margin-top: 0;
   }
   .storyChapter + .storyChapter { border-top: 1px solid var(--brand-border); }
   .productLanding .storyChapter .storyStaticPreview {
@@ -120,7 +120,7 @@
     border: 1px solid var(--brand-border); border-radius: 20px;
     background: var(--brand-surface); box-shadow: 0 12px 32px #0b1d2b08;
   }
-  .storyChapter[data-active='true'] .storyStaticPreview { animation: storyChapterReveal 420ms ease both; }
+  .storyChapter[data-active='true'] .storyStaticPreview { animation: storyChapterReveal 520ms cubic-bezier(.2,.8,.2,1.08) both; }
   .productLanding .storyStaticPreview > .storyActualWidget { height: 100%; padding: 12px; }
   .storyStaticPreview .floating-chat-preview { width: 100%; }
   .storyStaticPreview .chat-widget.open { height: 100%; }
@@ -132,6 +132,9 @@
   .storyChapter > p { line-height: 1.75; }
 }
 @keyframes storyChapterReveal { from { opacity: .65; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 600px) and (max-height: 700px), (max-width: 1100px) and (max-height: 560px) {
+  html.vintra-story-scroll { scroll-snap-type: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   html.vintra-story-scroll { scroll-snap-type: none; }
   .storyChapter[data-active='true'] .storyStaticPreview { animation: none; }
