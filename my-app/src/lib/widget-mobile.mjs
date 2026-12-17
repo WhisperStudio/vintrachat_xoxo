@@ -1,10 +1,13 @@
+// Short touch screens need the same layout when the phone rotates.
+export const widgetMobileQuery = '(max-width: 640px), (pointer: coarse) and (max-width: 1024px) and (max-height: 540px)';
+
 // Self-contained so the exported shadow-DOM widget runs this exact controller.
-export function installWidgetMobileViewport(root) {
+export function installWidgetMobileViewport(root, query = widgetMobileQuery) {
   let open = false;
   let frame = 0;
   let locked = false;
   const viewport = window.visualViewport;
-  const media = window.matchMedia('(max-width: 640px)');
+  const media = window.matchMedia(query);
   const documentRoot = document.documentElement;
   const lockKey = '__vintraMobileScrollLock';
   let touchY = 0;
@@ -35,13 +38,27 @@ export function installWidgetMobileViewport(root) {
   document.addEventListener('touchstart', touchStart, { passive: true });
   document.addEventListener('touchmove', touchMove, { passive: false });
   window.addEventListener('scroll', keepPageStill, { passive: true });
-  let editing = false;
+  let activeField = null;
+  let lastField = null;
+  let lastHeight = 0;
   let fullHeight = window.innerHeight;
   function focusChanged(event) {
     const target = event.composedPath()[0];
     if (!target?.matches?.('textarea, input, [contenteditable="true"]')) return;
-    editing = event.type === 'focusin';
+    activeField = event.type === 'focusin' ? target : null;
     schedule();
+  }
+  function revealField(target) {
+    const body = target.closest?.('.chat-body');
+    if (!body) return;
+    const bounds = body.getBoundingClientRect();
+    const field = target.getBoundingClientRect();
+    const pad = 8;
+    if (field.top < bounds.top + pad || field.height + pad * 2 > bounds.height) {
+      body.scrollTop += field.top - bounds.top - pad;
+    } else if (field.bottom > bounds.bottom - pad) {
+      body.scrollTop += field.bottom - bounds.bottom + pad;
+    }
   }
   root.addEventListener('focusin', focusChanged);
   root.addEventListener('focusout', focusChanged);
@@ -65,7 +82,14 @@ export function installWidgetMobileViewport(root) {
     frame = 0;
     const fullscreen = open && media.matches;
     root.classList.toggle('widget-mobile-fullscreen', fullscreen);
-    if (!fullscreen) { root.classList.remove('widget-keyboard-open'); release(); return; }
+    if (!fullscreen) {
+      root.classList.remove('widget-keyboard-open');
+      root.classList.remove('widget-short-screen');
+      root.classList.remove('widget-low-height');
+      activeField = lastField = null;
+      release();
+      return;
+    }
     if (!locked) {
       let lock = document[lockKey];
       if (!lock) {
@@ -86,13 +110,23 @@ export function installWidgetMobileViewport(root) {
       keepPageStill();
     }
     const visibleHeight = viewport?.height || window.innerHeight;
-    if (!editing) fullHeight = Math.max(window.innerHeight, visibleHeight);
+    // The installed widget lives in a shadow root. On the page itself the
+    // active element is the host, not the input that needs to be revealed.
+    const current = root.getRootNode?.().activeElement;
+    const focused = current && root.contains(current) && current.matches('input, textarea, [contenteditable="true"]')
+      ? current : activeField;
+    if (!focused) fullHeight = Math.max(window.innerHeight, visibleHeight);
     // Keyboard chrome is already excluded by VisualViewport; never subtract it again.
-    const keyboardOpen = editing && fullHeight - visibleHeight > 120;
+    const keyboardOpen = Boolean(focused && fullHeight - visibleHeight > 120);
     root.classList.toggle('widget-keyboard-open', keyboardOpen);
+    root.classList.toggle('widget-short-screen', visibleHeight <= 440);
+    root.classList.toggle('widget-low-height', visibleHeight < 250);
     // Use the visible height exactly once: no extra keyboard bottom offset.
-    root.style.setProperty('--widget-visual-height', (viewport?.height || window.innerHeight) + 'px');
+    root.style.setProperty('--widget-visual-height', visibleHeight + 'px');
     root.style.setProperty('--widget-visual-top', (viewport?.offsetTop || 0) + 'px');
+    if (focused && (focused !== lastField || lastHeight !== visibleHeight)) revealField(focused);
+    lastField = focused;
+    lastHeight = visibleHeight;
   }
   function schedule() {
     if (!frame) frame = window.requestAnimationFrame(sync);
@@ -116,6 +150,8 @@ export function installWidgetMobileViewport(root) {
       media.removeEventListener('change', schedule);
       root.classList.remove('widget-mobile-fullscreen');
       root.classList.remove('widget-keyboard-open');
+      root.classList.remove('widget-short-screen');
+      root.classList.remove('widget-low-height');
       release();
     },
   };

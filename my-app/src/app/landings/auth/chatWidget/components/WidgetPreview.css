@@ -3533,23 +3533,6 @@
     padding: 0;
   }
 
-  .widget-faq-suggestions {
-    left: auto;
-    right: auto;
-    bottom: auto;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .widget-faq-suggestions::-webkit-scrollbar {
-    display: none;
-  }
-
-  .widget-faq-chip {
-    flex: 0 0 auto;
-  }
-
   .widget-starter-cards--grid .widget-starter-cards__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

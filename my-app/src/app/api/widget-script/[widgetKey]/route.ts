@@ -14,7 +14,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { WIDGET_ICON_ALIAS_MAP, WIDGET_ICON_OPTIONS, renderWidgetIcon } from '@/lib/widget-icons'
 import { getBusinessByWidgetKey } from '@/lib/widget.server'
 import { isWidgetOriginPermitted } from '@/lib/widget-security'
-import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '@/lib/widget-mobile.mjs'
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery } from '@/lib/widget-mobile.mjs'
 import { ORB_ICON_SVG } from '@/components/chat/OrbIcon'
 
 function serializeForJs(value: unknown) {
@@ -443,175 +443,6 @@ const widgetStyles = `
   align-items: flex-start;
 }
 
-.vintra-root.viewport-mobile .chat-widget {
-  --chat-body-height: 100%;
-  --chat-starter-body-height: 100%;
-  --chat-footer-height: 92px;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--vintra-keyboard-offset));
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  height: auto;
-  max-height: none;
-  border-radius: 0 0 24px 24px;
-  transform: translateY(14px) scale(0.985);
-  transform-origin: top center;
-  box-shadow: 0 28px 56px rgba(15, 23, 42, 0.22);
-}
-
-.vintra-root.viewport-mobile .chat-widget.open {
-  transform: translateY(0) scale(1);
-}
-
-.vintra-root.viewport-mobile .chat-content {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-  max-height: none;
-  overflow: hidden;
-}
-
-.vintra-root.viewport-mobile .chat-widget.chat-widget--starter .chat-content {
-  height: 100%;
-  min-height: 0;
-  max-height: none;
-}
-
-.vintra-root.viewport-mobile .chat-header {
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.82rem 0.85rem 0.72rem;
-}
-
-.vintra-root.viewport-mobile .chat-header-left {
-  width: auto;
-  gap: 0.65rem;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.vintra-root.viewport-mobile .chat-header-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  width: auto;
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.vintra-root.viewport-mobile .chat-header h3 {
-  font-size: 0.9rem;
-  line-height: 1.1;
-}
-
-.vintra-root.viewport-mobile .chat-header p {
-  font-size: 0.68rem;
-  line-height: 1.2;
-  max-width: 180px;
-}
-
-.vintra-root.viewport-mobile .avatar {
-  width: 34px;
-  height: 34px;
-}
-
-.vintra-root.viewport-mobile .status-pill {
-  display: none;
-}
-
-.vintra-root.viewport-mobile .header-status-dot {
-  display: inline-block;
-}
-
-.vintra-root.viewport-mobile .chat-body {
-  height: auto;
-  max-height: none;
-  min-height: 0;
-  flex: 1 1 auto;
-  margin-bottom: var(--chat-footer-height);
-  padding: 0.95rem 0.95rem calc(var(--chat-footer-height) + 1rem);
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scroll-padding-bottom: calc(var(--chat-footer-height) + 1rem);
-}
-
-.vintra-root.viewport-mobile .chat-widget.chat-widget--starter .chat-body {
-  height: auto;
-  max-height: none;
-  min-height: 0;
-  flex: 1 1 auto;
-  margin-bottom: var(--chat-footer-height);
-  overflow-y: auto;
-  padding-bottom: calc(var(--chat-footer-height) + 1rem);
-}
-
-.vintra-root.viewport-mobile .widget-faq-suggestions {
-  left: auto;
-  right: auto;
-  bottom: auto;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding: 0;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.vintra-root.viewport-mobile .widget-faq-suggestions::-webkit-scrollbar {
-  display: none;
-}
-
-.vintra-root.viewport-mobile .widget-faq-chip {
-  flex: 0 0 auto;
-}
-
-.vintra-root.viewport-mobile .chat-footer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  flex: 0 0 var(--chat-footer-height);
-  min-height: var(--chat-footer-height);
-  align-items: stretch;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.85rem 0.95rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
-}
-
-.vintra-root.viewport-mobile .chat-footer-row {
-  display: flex;
-  gap: 0.6rem;
-  align-items: flex-end;
-  order: 1;
-  position: relative;
-  z-index: 2;
-}
-
-.vintra-root.viewport-mobile .chat-footer textarea,
-.vintra-root.viewport-mobile .chat-footer input {
-  min-height: 52px;
-  font-size: 16px;
-}
-
-.vintra-root.viewport-mobile .chat-footer textarea {
-  resize: none;
-  overflow: hidden;
-}
-
-.vintra-root.viewport-mobile .chat-footer button {
-  width: 52px;
-  min-width: 52px;
-  min-height: 52px;
-  padding: 0;
-  flex: 0 0 auto;
-}
-
 .vintra-root.viewport-mobile .widget-icon {
   width: calc(58px * var(--widget-scale, 1));
   height: calc(58px * var(--widget-scale, 1));
@@ -619,16 +450,6 @@ const widgetStyles = `
   position: relative;
   right: auto;
   bottom: auto;
-}
-
-.vintra-root.viewport-mobile .close-btn {
-  width: 34px;
-  height: 34px;
-  font-size: 16px;
-}
-
-.vintra-root.viewport-mobile.viewport-keyboard-open .chat-widget {
-  bottom: max(10px, calc(10px + env(safe-area-inset-bottom, 0px)));
 }
 
 ${readFileSync(join(process.cwd(), 'src/app/landings/auth/chatWidget/components/WidgetPreview.css'), 'utf8')}
@@ -717,6 +538,7 @@ export async function GET(
   var shadowRoot = null;
   var mount = null;
   var mobileViewportController = null;
+  var mobileQuery = ${serializeForJs(widgetMobileQuery)};
   var createMobileViewport = ${installWidgetMobileViewport.toString()};
   var shouldAnimateLauncher = ${shouldAnimateWidgetLauncher.toString()};
   var createLauncherArtwork = ${createLauncherArtwork.toString()};
@@ -769,7 +591,7 @@ export async function GET(
     mount = document.createElement('div');
     mount.className = 'vintra-root position-bottom-right';
     shadowRoot.appendChild(mount);
-    mobileViewportController = createMobileViewport(mount);
+    mobileViewportController = createMobileViewport(mount, mobileQuery);
   }
 
   function showHost() {
@@ -882,7 +704,7 @@ export async function GET(
     if (!host) return;
 
     var metrics = getViewportMetrics();
-    state.compactViewport = window.matchMedia('(max-width: 640px)').matches;
+    state.compactViewport = window.matchMedia(mobileQuery).matches;
     state.keyboardOffset = metrics.keyboardOffset;
 
   host.style.setProperty('--vintra-viewport-width', metrics.width + 'px');
@@ -1623,7 +1445,6 @@ export async function GET(
   function syncComposerMode() {
     var footer = mount.querySelector('.chat-footer');
     var input = mount.querySelector('.chat-footer textarea');
-    var suggestions = mount.querySelector('.widget-faq-suggestions');
     var hasValue = countCharacters(String(state.inputValue || '').trim()) > 0;
     var expanded = Boolean(state.open && !hasValue);
 
@@ -1633,21 +1454,11 @@ export async function GET(
       footer.classList.toggle('chat-footer--has-value', hasValue);
     }
 
-    if (suggestions) {
-      suggestions.hidden = !state.open || state.messages.length > 1 || !getContextualSuggestions(String(state.inputValue || ''), getSuggestionCandidates(), state.faqSuggestions).length || state.faqSuggestionsDismissed;
-    }
-
     if (input) {
-      if (!state.composerFocused) {
-        input.style.height = '52px';
-        return;
-      }
-
+      var scrollTop = input.scrollTop;
       input.style.height = 'auto';
-      if (state.composerFocused) {
-        input.style.height = Math.min(128, Math.max(52, input.scrollHeight)) + 'px';
-        input.style.height = Math.min(128, Math.max(52, input.scrollHeight)) + 'px';
-      }
+      input.style.height = Math.min(128, input.scrollHeight) + 'px';
+      input.scrollTop = input.selectionEnd === input.value.length ? input.scrollHeight : scrollTop;
     }
   }
 
@@ -1994,7 +1805,7 @@ export async function GET(
   }
 
   function getFaqSuggestionsMarkup() {
-    if (!state.open || state.faqSuggestionsDismissed || state.messages.length > 1) return '';
+    if (!state.open || state.activePanel !== 'chats' || state.faqSuggestionsDismissed || state.messages.length > 1) return '';
     var suggestions = getContextualSuggestions(String(state.inputValue || ''), getSuggestionCandidates(), state.faqSuggestions);
     if (!suggestions.length) return '';
 
@@ -2654,7 +2465,13 @@ export async function GET(
         return;
       }
       if (button.classList.contains('widget-start-card-close')) { state.startCardDismissed = true; render(); return; }
-      if (button.classList.contains('widget-start-card-message')) { state.open = true; state.hasOpenedOnce = true; render(); focusComposerInput(); return; }
+      if (button.classList.contains('widget-start-card-message')) {
+        state.open = true;
+        state.hasOpenedOnce = true;
+        render();
+        if (!state.compactViewport) focusComposerInput();
+        return;
+      }
       if (button.classList.contains('widget-translation-retry')) { void translateWidget(state.uiLanguage); return; }
 
       if (button.classList.contains('widget-icon')) {
@@ -2796,7 +2613,9 @@ export async function GET(
         writeStoredDraftValue('');
         state.error = '';
         CAPTCHA_TOKEN = '';
-        render(); focusComposerInput(); return;
+        render();
+        if (!state.compactViewport) focusComposerInput();
+        return;
       }
       if (button.classList.contains('widget-start-support')) { openSupportForm(state.inputValue.trim()); return; }
       if (button.hasAttribute('data-widget-panel')) {
@@ -2807,7 +2626,7 @@ export async function GET(
         if (nextPanel === 'tasks') {
           mount.querySelector('.chat-header-back')?.focus();
           void loadTasks();
-        } else {
+        } else if (!state.compactViewport) {
           focusComposerInput();
         }
         return;
@@ -2857,7 +2676,8 @@ export async function GET(
         return;
       }
 
-      if (target.tagName === 'TEXTAREA') {
+      if (target.matches('.chat-footer textarea')) {
+        if (event.isComposing) return;
         var nextValue = truncateTextByCharacters(String(target.value || ''), MAX_WIDGET_MESSAGE_CHARS);
         if (target.value !== nextValue) {
           target.value = nextValue;
@@ -2871,11 +2691,6 @@ export async function GET(
         markOrbActivity();
         scheduleVisitorTypingSync();
         render();
-        var refreshedInput = mount.querySelector('.chat-footer textarea');
-        if (refreshedInput) {
-          refreshedInput.focus();
-          refreshedInput.setSelectionRange(nextValue.length, nextValue.length);
-        }
         return;
       }
 
@@ -3064,11 +2879,11 @@ export async function GET(
               'input-' + (footerStyle.inputStyle || 'flat')
             ]) + '">' +
               '<div class="chat-footer-row">' +
-              '<textarea rows="1" aria-label="Your message" ' +
+              '<label class="widget-composer-field"><textarea rows="1" enterkeyhint="send" aria-label="Your message" ' +
                   (state.feedbackOpen ? 'disabled ' : '') +
-                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : (state.activePanel === 'support' ? 'Write a message for human support...' : 'Write a message...')) + '">' +
+                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : 'Write a message...') + '">' +
                   escapeHtml(truncateTextByCharacters(String(state.inputValue || ''), MAX_WIDGET_MESSAGE_CHARS)) +
-                '</textarea>' +
+                '</textarea></label>' +
                 (footerStyle.showSendButton === false ? '' : '<button type="button" class="send-btn" aria-label="Send message" ' + ((state.sending || state.feedbackOpen) ? 'disabled' : '') + '>' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('sendIcon', 'FiSend')) || renderIconSlot(icons.send)) + '</button>') +
               '</div>' + translationNoticeMarkup() +
             '</div>'
@@ -3147,19 +2962,6 @@ export async function GET(
         syncComposerMode();
       });
 
-      input.addEventListener('input', function (event) {
-        var nextValue = truncateTextByCharacters(String(event.target.value || ''), MAX_WIDGET_MESSAGE_CHARS);
-        if (event.target && event.target.value !== nextValue) {
-          event.target.value = nextValue;
-        }
-        state.inputValue = nextValue;
-        if (nextValue) {
-          state.activeConversationCardId = '';
-          state.starterCardPageIndex = 0;
-        }
-        syncComposerMode();
-        markOrbActivity();
-      });
 
       input.addEventListener('keydown', function (event) {
         if (event.key === 'Enter' && !event.isComposing) {

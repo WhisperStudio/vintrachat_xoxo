@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '../src/lib/widget-flow.mjs';
-import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '../src/lib/widget-mobile.mjs';
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery } from '../src/lib/widget-mobile.mjs';
 
 test('support off overrides tickets and handoff; old configurations retain their behavior', () => {
   const legacy = resolveWidgetFlow({ tasksEnabled: true });
@@ -75,7 +75,7 @@ function exportedScript() {
     widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
     getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
-    widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup,
+    widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery,
     getBuiltinWidgetTranslations, getWidgetPageStyle, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact, getContextualWidgetSuggestions,
     ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
   });
@@ -236,6 +236,43 @@ test('navigation shows enabled channels as top tabs and migrates legacy menu pla
   assert.match(render(), /aria-label="Human support"/);
   state.assistantEnabled = false;
   assert.doesNotMatch(render(), /data-widget-panel="chats"/);
+});
+
+test('suggestions only appear with actionable questions in AI chat', () => {
+  const state = { open: true, activePanel: 'chats', messages: [], faqSuggestions: [] };
+  const render = vm.runInNewContext(`(${installedFunctions('getFaqSuggestionsMarkup')})`, {
+    state, getContextualSuggestions: getContextualWidgetSuggestions, getSuggestionCandidates: () => [], escapeHtml: String,
+  });
+  assert.equal(render(), '');
+  state.faqSuggestions = ['First question', 'Second question'];
+  assert.equal((render().match(/data-faq-suggestion=/g) || []).length, 2);
+  state.activePanel = 'support';
+  assert.equal(render(), '');
+  state.activePanel = 'chats';
+  state.faqSuggestionsDismissed = true;
+  assert.equal(render(), '');
+});
+
+test('mobile tab changes and mid-message edits leave focus and caret control to the user', () => {
+  const listeners = {};
+  const state = { compactViewport: true, activePanel: 'chats', inputValue: '' };
+  const field = { tagName: 'TEXTAREA', value: 'A!BC', selectionStart: 2,
+    matches: selector => selector === '.chat-footer textarea', classList: { contains: () => false },
+    focus: () => assert.fail('input unexpectedly focused'), setSelectionRange: () => assert.fail('caret moved') };
+  const context = { widgetActionsBound: false, state,
+    mount: { addEventListener: (name, listener) => { listeners[name] = listener; }, querySelector: () => field },
+    switchChannel: channel => { state.activePanel = channel; }, render() {},
+    focusComposerInput: () => assert.fail('opened keyboard on tab change'),
+    writeStoredDraftValue() {}, truncateTextByCharacters: String, MAX_WIDGET_MESSAGE_CHARS: 300,
+    markOrbActivity() {}, scheduleVisitorTypingSync() {},
+  };
+  vm.runInNewContext(`(${installedFunctions('bindWidgetActions')})()`, context);
+  const button = { classList: { contains: () => false }, hasAttribute: name => name === 'data-widget-panel', getAttribute: () => 'support' };
+  listeners.click({ target: { closest: () => button } });
+  assert.equal(state.activePanel, 'support');
+  listeners.input({ target: field });
+  assert.equal(state.inputValue, 'A!BC');
+  assert.equal(field.selectionStart, 2);
 });
 
 test('AI reset starts a new AI session without changing the support session, messages or tickets', () => {

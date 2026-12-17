@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '../src/lib/widget-mobile.mjs';
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, widgetMobileQuery } from '../src/lib/widget-mobile.mjs';
 
 test('new chat messages follow the bottom in both channels, without resetting scroll on unrelated updates', () => {
   let resize;
@@ -62,7 +62,7 @@ function environment() {
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     scrollTo(x, y) { restored = [x, y]; },
   };
-  const context = vm.createContext({ window, document, ResizeObserver: class { observe() {} disconnect() {} } });
+  const context = vm.createContext({ window, document, widgetMobileQuery, ResizeObserver: class { observe() {} disconnect() {} } });
   const install = vm.runInContext(`(${installWidgetMobileViewport.toString()})`, context);
   const root = () => {
     const classes = new Set();
@@ -95,6 +95,54 @@ test('mobile locks the page, follows the visible keyboard area once, and restore
   assert.equal(env.document.documentElement.style.scrollBehavior, 'smooth');
   controller.destroy();
   assert.equal(env.listeners.size, 0);
+});
+
+test('a short landscape viewport compacts the widget and recovers on rotation or close', () => {
+  const env = environment();
+  const root = env.root();
+  const controller = env.install(root);
+  env.window.visualViewport.height = 375;
+  controller.setOpen(true);
+  assert.ok(root.classes.has('widget-short-screen'));
+  assert.ok(!root.classes.has('widget-keyboard-open'));
+  env.window.visualViewport.height = 220;
+  controller.setOpen(true);
+  assert.ok(root.classes.has('widget-low-height'));
+  env.window.visualViewport.height = 850;
+  controller.setOpen(true);
+  assert.ok(!root.classes.has('widget-short-screen'));
+  assert.ok(!root.classes.has('widget-low-height'));
+  controller.setOpen(false);
+  assert.equal(root.classes.size, 0);
+  controller.destroy();
+});
+
+test('the focused contact field stays above the keyboard without scrolling the host or fighting manual scroll', () => {
+  const env = environment();
+  const root = env.root();
+  const body = {
+    scrollTop: 0,
+    getBoundingClientRect: () => ({ top: 48, bottom: env.window.visualViewport.height - 4, height: env.window.visualViewport.height - 52 }),
+  };
+  const phone = {
+    matches: () => true,
+    closest: selector => selector === '.chat-body' ? body : null,
+    getBoundingClientRect: () => ({ top: 400 - body.scrollTop, bottom: 450 - body.scrollTop, height: 50 }),
+  };
+  root.getRootNode = () => ({ activeElement: phone });
+  root.contains = target => target === phone;
+  const controller = env.install(root);
+  controller.setOpen(true);
+  assert.equal(body.scrollTop, 0);
+  env.window.visualViewport.height = 290;
+  controller.setOpen(true);
+  assert.equal(phone.getBoundingClientRect().bottom, 278);
+  assert.ok(root.classes.has('widget-keyboard-open'));
+  body.scrollTop = 35;
+  controller.setOpen(true);
+  assert.equal(body.scrollTop, 35);
+  assert.equal(env.document.body.style.top, '-620px');
+  controller.destroy();
 });
 
 test('closing one of two widgets keeps the page locked until the last one closes', () => {

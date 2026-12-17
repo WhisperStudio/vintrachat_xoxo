@@ -232,31 +232,6 @@
 .vintra-widget .message.surface-shape-rounded, .vintra-widget .widget-option-message.surface-shape-rounded { border-radius: 14px !important; }
 .vintra-widget .message.surface-shape-square, .vintra-widget .widget-option-message.surface-shape-square { border-radius: 0 !important; }
 
-/* The keyboard already consumes the bottom safe area. Keep the composer flush
-   with the visible viewport and reserve only a small, usable close bar. */
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-widget.open .chat-header {
-  padding: 6px 12px;
-  min-height: 44px;
-  gap: 8px;
-}
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-header p,
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .status-pill { display: none; }
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-widget .avatar { width: 28px; height: 28px; }
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-widget.open .chat-footer {
-  inset: auto;
-  margin: 0;
-  padding: 6px 10px 4px;
-  min-height: 0;
-  flex: 0 0 auto;
-}
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-footer textarea {
-  font-size: 16px;
-  min-height: 44px;
-  max-height: min(96px, 24dvh);
-  padding: 10px 12px;
-}
-.vintra-widget.widget-mobile-fullscreen.widget-keyboard-open .chat-body { padding-bottom: 8px; }
-
 /* Give pending and delivered replies the same gutter and readable sender icons. */
 .vintra-widget .message-role-icon { width: 28px; height: 28px; bottom: -20px; --widget-glyph-size: 76%; }
 .vintra-widget .message-role-icon svg { width: 76%; height: 76%; }
@@ -574,3 +549,242 @@
 .vintra-widget .widget-mascot { display: grid; place-items: center; width: 46px; height: 46px; flex-shrink: 0; }
 .vintra-widget .widget-mascot :is(img, svg) { display: block; width: 100%; height: 100%; object-fit: contain; }
 .vintra-widget .widget-launcher-label { font: 600 14px/1.3 Arial, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.vintra-widget .widget-composer-field { display: contents; }
+
+/* Shared phone layout for the installed widget, live frame and studio preview. */
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-widget.open {
+  --widget-top-radius: 0px;
+  --widget-bottom-radius: 0px;
+  --phone-left: max(16px, env(safe-area-inset-left, 0px));
+  --phone-right: max(16px, env(safe-area-inset-right, 0px));
+  --phone-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --phone-top: max(10px, env(safe-area-inset-top, 0px));
+  --phone-field-max: 96px;
+  --phone-gap: 16px;
+  border: 0;
+  box-shadow: none;
+}
+
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-widget .chat-header {
+  position: relative;
+  padding: var(--phone-top) max(6px, var(--phone-right) - 10px) 10px var(--phone-left);
+  gap: 4px;
+  min-height: 0;
+  flex-flow: row nowrap;
+}
+.vintra-widget :is(.chat-header-copy, .chat-header-copy h3, .chat-header-copy p) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header-copy :is(h3, p) {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.45;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header-left { gap: 8px; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header-actions { gap: 0; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header :is(button, .widget-language-trigger, .widget-language-picker) {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  flex-shrink: 0;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header .widget-language-picker {
+  position: static;
+  flex-basis: 44px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header .widget-language-menu {
+  top: 100%;
+  right: var(--phone-right);
+  max-width: calc(100% - var(--phone-left) - var(--phone-right));
+  max-height: min(360px, var(--widget-visual-height, 100dvh) - var(--phone-top) - 80px);
+  overscroll-behavior: contain;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-header .widget-language-option {
+  width: 100%;
+  height: auto;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-content:has(.widget-handoff-overlay, .widget-feedback-overlay)
+  :is(.widget-channel-nav, .widget-reset-chat, .widget-review-open) { display: none; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-channel-nav {
+  padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-channel-nav button {
+  min-height: 48px;
+  padding-block: 8px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-widget.open .chat-body {
+  padding: var(--phone-gap) var(--phone-right) var(--phone-gap) var(--phone-left);
+  scroll-padding-block: var(--phone-gap);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-body > * {
+  min-width: 0;
+  flex-shrink: 0;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-message-thread { gap: 14px; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .message {
+  padding: 11px 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .message-content {
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .message:is(.message--assistant, .message--support):not(:has(.message-role-icon)) {
+  margin-left: 0;
+}
+
+/* Questions must always be visible in the vertical conversation scroller. */
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-faq-suggestions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.vintra-widget .widget-faq-suggestions:is([hidden], :not(:has(.widget-faq-chip))) { display: none; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-faq-suggestions__title {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 2px 2px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-faq-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  text-align: start;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  background: color-mix(in srgb, var(--chat-primary) 4%, var(--chat-bg));
+  color: var(--chat-text);
+  box-shadow: none;
+  transform: none;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-faq-chip::after {
+  content: '';
+  flex: 0 0 7px;
+  height: 7px;
+  border-top: 2px solid var(--chat-primary);
+  border-right: 2px solid var(--chat-primary);
+  transform: rotate(45deg);
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-faq-chip:active {
+  background: color-mix(in srgb, var(--chat-primary) 12%, var(--chat-bg));
+}
+
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-widget.open .chat-footer {
+  padding: 6px max(10px, var(--phone-right) - 4px) var(--phone-bottom) max(10px, var(--phone-left) - 4px);
+  height: auto;
+  min-height: 0;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-widget.open .widget-form-footer:empty {
+  padding: 0 0 var(--phone-bottom);
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-footer .chat-footer-row {
+  gap: 4px;
+  padding: 4px;
+}
+/* Keep padding outside the scrollable text so each visible line is whole. */
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-composer-field {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-block: 10px;
+  cursor: text;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-footer .chat-footer-row textarea {
+  font-size: 16px;
+  padding: 0 10px;
+  line-height: 24px;
+  min-height: 24px;
+  max-height: var(--phone-field-max);
+  border-radius: 0;
+  transition: none;
+  overscroll-behavior: contain;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-footer .chat-footer-row > button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .chat-body :is(input, textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  font-size: max(16px, var(--page-fontSize, 16px));
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) :is(.widget-handoff-submit, .widget-support-intro button) {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-handoff-header h4 {
+  display: flex;
+  align-items: center;
+  font-size: 18px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-handoff-header h4 > .widget-svg-icon {
+  display: inline-flex;
+  margin-right: 8px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-support-intro p { margin: 6px 0 14px; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-support-intro strong { font-size: 18px; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-feedback-star { width: 44px; height: 44px; }
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-feedback-actions {
+  flex-wrap: wrap;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-feedback-actions button {
+  flex: 1 0 auto;
+  width: auto;
+  max-width: 100%;
+  min-height: 46px;
+  padding-inline: 12px;
+}
+.vintra-widget:is(.widget-mobile-fullscreen, .preview-mobile) .widget-feedback-field textarea {
+  font-weight: 400;
+  resize: none;
+}
+
+/* Preserve space for messages when the keyboard or a landscape phone limits height. */
+.vintra-widget:is(.widget-keyboard-open, .widget-short-screen) .chat-widget.open {
+  --phone-top: max(2px, env(safe-area-inset-top, 0px));
+  --phone-gap: 8px;
+  --phone-field-max: 48px;
+}
+.vintra-widget.widget-keyboard-open .chat-widget.open { --phone-bottom: 4px; }
+.vintra-widget:is(.widget-keyboard-open, .widget-short-screen) .chat-widget.open .chat-header { padding-bottom: 2px; }
+.vintra-widget:is(.widget-keyboard-open, .widget-short-screen) .chat-widget.open .chat-header :is(p, .avatar, .status-pill) { display: none; }
+.vintra-widget:is(.widget-keyboard-open, .widget-short-screen) .widget-channel-nav button {
+  min-height: 44px;
+  padding-block: 4px;
+}
+.vintra-widget:is(.widget-keyboard-open, .widget-short-screen) .widget-channel-nav button:has(.widget-channel-label) .widget-svg-icon { display: none; }
+.vintra-widget.widget-short-screen.widget-keyboard-open .widget-channel-nav { display: none; }
+.vintra-widget.widget-low-height .chat-widget.open { --phone-field-max: 24px; }
+.vintra-widget.widget-low-height .widget-channel-nav { display: none; }
+@media (max-width: 380px) {
+  .vintra-widget.widget-mobile-fullscreen .chat-widget .chat-header:has(.widget-language-picker, .widget-review-open) .avatar { display: none; }
+}

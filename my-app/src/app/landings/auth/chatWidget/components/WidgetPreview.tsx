@@ -10,7 +10,7 @@ import { useWidgetTranslation } from '@/components/chat/useWidgetTranslation'
 import { supportCopy, supportMessageText } from '@/lib/widget-support-copy.mjs'
 import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig } from '@/types/database'
 import { createPortal } from 'react-dom'
-import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '@/lib/widget-mobile.mjs'
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, widgetMobileQuery } from '@/lib/widget-mobile.mjs'
 import { OrbIcon } from '@/components/chat/OrbIcon'
 import { FiArrowLeft, FiRotateCcw, FiChevronRight, FiCpu, FiLifeBuoy, FiMessageCircle, FiMessageSquare, FiPhone, FiSend } from 'react-icons/fi'
 import { getWidgetThemeClass, getWidgetThemeStyle, joinWidgetClasses } from '@/components/chat/widgetDesign'
@@ -323,7 +323,6 @@ export default function WidgetPreview({
   const [internalErrorMessage, setInternalErrorMessage] = useState<string | null>(null)
   const [faqSuggestionNonce, setFaqSuggestionNonce] = useState(0)
   const [faqSuggestionsDismissed, setFaqSuggestionsDismissed] = useState(false)
-  const [isComposerFocused, setIsComposerFocused] = useState(false)
   const [activeConversationCardId, setActiveConversationCardId] = useState<string | null>(null)
   const [internalPanel, setInternalPanel] = useState<'chats' | 'support' | 'tasks'>('chats')
   const activePortalPanel = activeChannel ?? internalPanel
@@ -374,7 +373,7 @@ export default function WidgetPreview({
   const showSupportTypingIndicator = supportTypingIndicator
   const waitingForReply = isReplying || supportTypingIndicator || bubbleAttentionPending
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 640px)')
+    const media = window.matchMedia(widgetMobileQuery)
     const sync = () => setMobileViewport(media.matches && !containedPreview)
     sync()
     // Opening the builder on a phone should leave its controls reachable.
@@ -573,7 +572,7 @@ export default function WidgetPreview({
     [activeFaqSuggestions, contextualSuggestionCandidates, typedQuery]
   )
   const showFaqSuggestions =
-    isChatOpen && !faqSuggestionsDismissed && messages.length <= 1 && helpSuggestions.length > 0
+    isChatOpen && activePortalPanel === 'chats' && !faqSuggestionsDismissed && messages.length <= 1 && helpSuggestions.length > 0
   const showComposerSuggestions = showFaqSuggestions && !showStarterCards
   const starterCardsPerPage =
     bodyStyle.conversationCardsStyle === 'minimal' && starterCards.length > 4
@@ -688,19 +687,14 @@ export default function WidgetPreview({
     messageScroll.current?.sync(isChatOpen ? chatBodyRef.current : null, scrollPanel, lastMessageId, messages.length)
   }, [isChatOpen, scrollPanel, lastMessageId, messages.length, mobileViewport, designPage])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = inputRef.current
-    if (!node) return
-    const baseHeight = 44
-
-    if (!isComposerFocused) {
-      node.style.height = `${baseHeight}px`
-      return
-    }
-
+    if (!node || !isChatOpen) return
+    const scrollTop = node.scrollTop
     node.style.height = 'auto'
-    node.style.height = `${Math.min(128, Math.max(baseHeight, node.scrollHeight))}px`
-  }, [inputValue, isComposerFocused])
+    node.style.height = `${Math.min(128, node.scrollHeight)}px`
+    node.scrollTop = node.selectionEnd === node.value.length ? node.scrollHeight : scrollTop
+  }, [inputValue, isChatOpen, scrollPanel, mobileViewport])
 
   const handleSend = (messageOverride?: string) => {
     const nextText = String(messageOverride ?? inputValue ?? '').trim()
@@ -891,12 +885,6 @@ export default function WidgetPreview({
   }, [bubbleStyle.iconChoice, orbSettings.hoverEnabled])
 
   useEffect(() => {
-    if (!isChatOpen) {
-      setIsComposerFocused(false)
-    }
-  }, [isChatOpen])
-
-  useEffect(() => {
     if (bubbleStyle.iconChoice !== 'orb' || !orbSettings.inactiveEnabled) {
       setOrbInactiveActive(false)
       return
@@ -965,24 +953,7 @@ export default function WidgetPreview({
           <div id={`${widgetId}-chat`} role="region" aria-label={title}
             onKeyDown={(event) => { if (event.key === 'Escape' && headerStyle.showCloseButton && !activeHumanHandoffOverlay.open && !activeFeedbackOverlay.open) { setIsChatOpen(false); launcherRef.current?.focus() } }}
             className={`chat-widget ${getWidgetMotionClasses(appearance)} ${isChatOpen ? 'open' : ''} ${showStarterCards ? 'chat-widget--starter' : ''}`} hidden={!isChatOpen} aria-hidden={!isChatOpen}>
-            <div
-              className="chat-content chat-widget-interaction-surface"
-              onPointerDownCapture={(event) => {
-                const target = event.target as HTMLElement | null
-                if (!target) return
-                if (target.closest('.chat-footer')) {
-                  setIsComposerFocused(true)
-                  return
-                }
-                if (target.closest('.widget-starter-cards') || target.closest('.widget-starter-options')) {
-                  return
-                }
-                if (target.closest('.widget-faq-suggestions')) {
-                  return
-                }
-                setIsComposerFocused(false)
-              }}
-            >
+            <div className="chat-content chat-widget-interaction-surface">
             <div className={headerClasses}>
               <div className="chat-header-left">
                 {(activePortalPanel === 'tasks' || formPageOpen) ? (
@@ -1298,7 +1269,7 @@ export default function WidgetPreview({
                           }}
                           disabled={disableInput}
                         >
-                          {suggestion}
+                          {t(suggestion)}
                         </button>
                       ))}
                     </div>
@@ -1405,25 +1376,26 @@ export default function WidgetPreview({
             <div className={`${footerClasses} ${formPageOpen || activePortalPanel === 'tasks' ? 'widget-form-footer' : ''} ${flashSection === 'footer' ? 'preview-section-flash' : ''}`.trim()}>
             {!formPageOpen && activePortalPanel !== 'tasks' && (<>
               <div className="chat-footer-row">
-                <textarea
-                  id={`${widgetId}-message`}
-                  aria-label={t("Your message", "Meldingen din")}
-                  name="widget-message-input"
-                  ref={inputRef}
-                  placeholder={footerStyle.showPlaceholder ? (t("Write a message…", "Skriv en melding…")) : ''}
-                  value={inputValue}
-                  onFocus={() => setIsComposerFocused(true)}
-                  onBlur={() => setIsComposerFocused(false)}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      handleSend()
-                    }
-                  }}
-                  disabled={disableInput}
-                  rows={1}
-                />
+                <label className="widget-composer-field">
+                  <textarea
+                    id={`${widgetId}-message`}
+                    aria-label={t("Your message", "Meldingen din")}
+                    name="widget-message-input"
+                    ref={inputRef}
+                    placeholder={footerStyle.showPlaceholder ? (t("Write a message…", "Skriv en melding…")) : ''}
+                    value={inputValue}
+                    enterKeyHint="send"
+                    onChange={(e) => setInputValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        handleSend()
+                      }
+                    }}
+                    disabled={disableInput}
+                    rows={1}
+                  />
+                </label>
 
                 {footerStyle.showSendButton && (
                   useLiquidGlassControls ? (

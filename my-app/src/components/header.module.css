@@ -1,0 +1,315 @@
+.header {
+  --bar-height: 76px;
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  color: var(--brand-text);
+  background: var(--brand-surface);
+  border-bottom: 1px solid var(--brand-border);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -.015em;
+  line-height: 1.25;
+}
+
+.bar,
+.brand,
+.panel,
+.nav,
+.nav a,
+.preferences,
+.theme,
+.night,
+.account,
+.signup,
+.widget {
+  display: flex;
+  align-items: center;
+}
+
+.bar {
+  max-width: 1280px;
+  height: var(--bar-height);
+  margin: auto;
+  padding: 0 48px;
+  gap: 24px;
+  white-space: nowrap;
+}
+
+.brand {
+  gap: 8px;
+  font-size: 29px;
+  font-weight: 750;
+  letter-spacing: -.055em;
+}
+
+.brand img {
+  object-fit: contain;
+  margin-left: -2px;
+}
+
+.panel {
+  height: 100%;
+  flex: 1;
+  gap: 24px;
+}
+
+.nav {
+  height: 100%;
+  margin-left: clamp(10px, 3vw, 44px);
+  margin-right: auto;
+  gap: clamp(22px, 2.6vw, 38px);
+}
+
+.nav a {
+  position: relative;
+  height: 100%;
+  font-weight: 500;
+}
+
+.nav a::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 3px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.nav a:is(:hover, :focus-visible, [aria-current])::after {
+  transform: scaleX(1);
+}
+
+.toggle,
+.nav svg,
+.day,
+:global(html[data-theme='dark']) .night {
+  display: none;
+}
+
+:global(html[data-theme='dark']) .day {
+  display: flex;
+  align-items: center;
+}
+
+.preferences {
+  gap: 10px;
+  color: var(--brand-secondary);
+}
+
+.preferences::after {
+  content: '';
+  margin-left: 6px;
+  width: 1px;
+  height: 22px;
+  background: var(--brand-border);
+}
+
+.preferences :global(.compactLanguageSwitch),
+.preferences :global(.compactLanguageSwitch) button,
+.theme,
+.toggle,
+.account {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+
+.preferences :global(.compactLanguageSwitch) button {
+  height: 42px;
+  opacity: 1;
+}
+
+.preferences :global(.compactLanguageSwitch) button[aria-pressed='true'] {
+  color: var(--brand-text);
+  font-weight: 800;
+  background: none;
+}
+
+.toggle,
+.theme,
+.account,
+.signup {
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  cursor: pointer;
+  letter-spacing: inherit;
+}
+
+.theme {
+  width: 40px;
+  font-size: 19px;
+}
+
+.theme span span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.nav a:is(:hover, :focus-visible, [aria-current]),
+.account:hover,
+.theme:hover,
+.toggle:hover,
+.preferences :global(.compactLanguageSwitch) button:hover {
+  color: var(--brand-teal);
+}
+
+.signup {
+  padding: 0 17px;
+  gap: 14px;
+  border-radius: 7px;
+  color: var(--brand-surface);
+  background: var(--brand-text);
+}
+
+.signup svg {
+  color: #35dfb5;
+  font-size: 18px;
+  stroke-width: 2.3;
+}
+
+:global(html[data-theme='dark']) .signup svg {
+  color: #087f70;
+}
+
+.signup:hover {
+  background: var(--brand-teal);
+  color: var(--brand-on-teal);
+}
+
+.signup:hover svg {
+  color: inherit;
+}
+
+.widget {
+  gap: 10px;
+  min-width: 0;
+  max-width: 320px;
+  color: var(--brand-teal);
+}
+
+.widget select {
+  min-width: 0;
+  padding: 10px;
+  font: inherit;
+  text-overflow: ellipsis;
+  color: var(--brand-text);
+  border: 1px solid var(--brand-border);
+  border-radius: 6px;
+  background: var(--brand-surface);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav a::after,
+  .signup svg { transition: transform .18s ease; }
+  .signup:hover svg { transform: translate(2px, -2px); }
+  .signup,
+  .nav a,
+  .account,
+  .theme { transition: background-color .18s, color .18s; }
+}
+
+@media (max-width: 1080px) {
+  .bar { padding: 0 24px; }
+  .bar, .panel { gap: 16px; }
+  .nav { margin-left: 14px; gap: 24px; }
+}
+
+@media (max-width: 940px) {
+  .header { --bar-height: 66px; }
+  .bar { gap: 12px; }
+  .brand { gap: 6px; font-size: 25px; }
+  .brand img { width: 35px; height: 32px; }
+  .brand, .widget { margin-right: auto; }
+
+  .signup {
+    gap: 8px;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 13px;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    order: 1;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    margin-right: -10px;
+    font-size: 24px;
+  }
+
+  .panel {
+    display: none;
+    position: absolute;
+    inset: 100% 0 auto;
+    height: auto;
+    max-height: calc(100dvh - var(--bar-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 24px max(20px, env(safe-area-inset-bottom));
+    border-block: 1px solid var(--brand-border);
+    background: var(--brand-surface);
+    box-shadow: 0 18px 30px rgb(4 25 40 / 10%);
+  }
+
+  .panel[data-open='true'] { display: grid; gap: 10px; }
+  .nav { display: grid; gap: 0; margin: 0; height: auto; }
+  .nav a {
+    justify-content: space-between;
+    font-size: 18px;
+    min-height: 56px;
+    border-bottom: 1px solid var(--brand-border);
+  }
+
+  .nav svg { display: block; }
+  .nav a::after, .preferences::after { display: none; }
+
+  .preferences {
+    justify-content: space-between;
+    margin-left: -10px;
+    min-height: 48px;
+  }
+
+  .preferences :global(.compactLanguageSwitch) button {
+    min-width: 44px;
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .theme { width: auto; font-size: 17px; }
+  .theme span span {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-left: 8px;
+    clip-path: none;
+    font-size: 14px;
+  }
+
+  .account {
+    min-height: 46px;
+    border-radius: 6px;
+    background: var(--brand-elevated);
+  }
+}
+
+@media (max-width: 480px) {
+  .bar { padding: 0 18px; gap: 8px; }
+  .panel { padding-inline: 18px; }
+  .signup { font-size: 13px; padding: 0 11px; }
+}
+
+@media (max-width: 375px) {
+  .signup svg { display: none; }
+  .brand { font-size: 22px; }
+  .brand img { width: 30px; }
+}
