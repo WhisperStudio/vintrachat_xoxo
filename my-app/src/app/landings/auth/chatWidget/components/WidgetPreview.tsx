@@ -4,13 +4,13 @@ import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/l
 import WidgetLanguagePicker from '@/components/chat/WidgetLanguagePicker'
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { normalizeLocalization, collectWidgetCopy } from '@/lib/widget-localization'
 import { useWidgetTranslation } from '@/components/chat/useWidgetTranslation'
 import { supportCopy, supportMessageText } from '@/lib/widget-support-copy.mjs'
 import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig } from '@/types/database'
 import { createPortal } from 'react-dom'
-import { installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '@/lib/widget-mobile.mjs'
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '@/lib/widget-mobile.mjs'
 import { OrbIcon } from '@/components/chat/OrbIcon'
 import { FiArrowLeft, FiRotateCcw, FiChevronRight, FiCpu, FiLifeBuoy, FiMessageCircle, FiMessageSquare, FiPhone, FiSend } from 'react-icons/fi'
 import { getWidgetThemeClass, getWidgetThemeStyle, joinWidgetClasses } from '@/components/chat/widgetDesign'
@@ -328,11 +328,10 @@ export default function WidgetPreview({
   const [internalPanel, setInternalPanel] = useState<'chats' | 'support' | 'tasks'>('chats')
   const activePortalPanel = activeChannel ?? internalPanel
   const setActivePortalPanel = (channel: 'chats' | 'support' | 'tasks') => { setInternalPanel(channel); onChannelChange?.(channel) }
-  const messagesEndRef = useRef<HTMLDivElement | null>(null)
+  const messageScroll = useRef<ReturnType<typeof createWidgetMessageScroll> | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const previewFitRef = useRef<HTMLDivElement | null>(null)
   const [previewScale, setPreviewScale] = useState(0.7)
-  const stickToBottomRef = useRef(true)
   const [mobileViewport, setMobileViewport] = useState(false)
   const [hasOpened, setHasOpened] = useState(initialOpen)
   const [unread, setUnread] = useState(false)
@@ -422,7 +421,23 @@ export default function WidgetPreview({
   }, [aiEnabled, flow.supportEnabled, flow.ticketsEnabled, activePortalPanel])
   const placement = normalizeChannelPlacement(settings?.channelPlacement)
   const channelLabel = (channel: string) => channel === 'chats' ? t('AI chat', 'AI-chat') : channel === 'support' ? t('Human support', 'Menneskelig support') : t('Tickets', 'Tickets')
-  const navigation = channels.length > 1 ? <nav className={'widget-channel-nav widget-channel-nav--top-tabs' + (highlightedSection === 'header' ? ' preview-section-highlight' : '')} aria-label={t('Conversations', 'Samtaler')}>{channels.map(channel => <button type="button" key={channel} aria-label={channelLabel(channel)} title={channelLabel(channel)} aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>{settings?.channelDisplay === 'icons' ? <span aria-hidden="true">{renderWidgetIcon(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard')}</span> : channelLabel(channel)}</button>)}</nav> : null
+  const iconsOnly = settings?.channelDisplay === 'icons'
+  const navigation = channels.length > 1 ? (
+    <nav className={'widget-channel-nav widget-channel-nav--top-tabs' + (highlightedSection === 'header' ? ' preview-section-highlight' : '')} aria-label={t('Conversations', 'Samtaler')}>
+      {channels.map(channel => {
+        const label = channel === 'support' && !iconsOnly ? t('Support', 'Kundeservice') : channelLabel(channel)
+        return (
+          <button type="button" key={channel} aria-label={label} title={channelLabel(channel)}
+            aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>
+            <span className="widget-svg-icon" aria-hidden="true">
+              {renderWidgetIcon(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard')}
+            </span>
+            {!iconsOnly && <span className="widget-channel-label">{label}</span>}
+          </button>
+        )
+      })}
+    </nav>
+  ) : null
   const showSupportPage = flow.ticketsEnabled || designPage === 'tickets'
   const showSupportShortcut = showWidgetSupportShortcut(flow, {
     taskCount: tickets.length,
@@ -661,29 +676,17 @@ export default function WidgetPreview({
     if (!showSupportPage && activePortalPanel === 'tasks') setActivePortalPanel('chats')
   }, [activePortalPanel, showSupportPage])
 
-  useEffect(() => {
-    if (activePortalPanel === 'tasks' && chatBodyRef.current) chatBodyRef.current.scrollTop = 0
-  }, [activePortalPanel])
+  useLayoutEffect(() => {
+    const scroll = createWidgetMessageScroll()
+    messageScroll.current = scroll
+    return () => scroll.reset()
+  }, [])
 
-  useEffect(() => {
-    if (!isChatOpen || activePortalPanel === 'tasks' || formPageOpen) return
-    const node = chatBodyRef.current
-    if (!node) return
-    const last = messages[messages.length - 1]
-    const frame = window.requestAnimationFrame(() => {
-      if (showStarterCards) node.scrollTop = 0
-      else if (stickToBottomRef.current || last?.role === 'user' || (!last?.role && last?.isBot === false)) node.scrollTop = node.scrollHeight
-    })
-    const observer = new ResizeObserver(() => {
-      if (stickToBottomRef.current && !showStarterCards) node.scrollTop = node.scrollHeight
-    })
-    observer.observe(node)
-    return () => { window.cancelAnimationFrame(frame); observer.disconnect() }
-  }, [activePortalPanel, isChatOpen, messages, showStarterCards, showComposerSuggestions, showSupportTypingIndicator, showTypingIndicator, formPageOpen])
-
-  useEffect(() => {
-    if (formPageOpen && chatBodyRef.current) chatBodyRef.current.scrollTop = 0
-  }, [formPageOpen, designPage])
+  const scrollPanel = formPageOpen ? 'form' : showStarterCards ? 'starter' : activePortalPanel
+  const lastMessageId = messages.at(-1)?.id
+  useLayoutEffect(() => {
+    messageScroll.current?.sync(isChatOpen ? chatBodyRef.current : null, scrollPanel, lastMessageId, messages.length)
+  }, [isChatOpen, scrollPanel, lastMessageId, messages.length, mobileViewport, designPage])
 
   useEffect(() => {
     const node = inputRef.current
@@ -1082,10 +1085,7 @@ export default function WidgetPreview({
             </div>
 
               {placement !== 'bottom-tabs' && navigation}
-              <div className={`${bodyClasses} ${highlightedSection === 'body' ? 'preview-section-highlight' : ''} ${flashSection === 'body' ? 'preview-section-flash' : ''}`.trim()} ref={chatBodyRef} style={pageStyle} onScroll={(event) => {
-                const node = event.currentTarget
-                stickToBottomRef.current = node.scrollHeight - node.clientHeight - node.scrollTop < 64
-              }}>
+              <div className={`${bodyClasses} ${highlightedSection === 'body' ? 'preview-section-highlight' : ''} ${flashSection === 'body' ? 'preview-section-flash' : ''}`.trim()} ref={chatBodyRef} style={pageStyle}>
               <div hidden={formPageOpen} className="widget-body-content">
               {activePortalPanel === 'support' && (
                 <div className="widget-support-intro">
@@ -1331,7 +1331,6 @@ export default function WidgetPreview({
                       </div>
                     </div>
                   ) : null}
-                  <div ref={messagesEndRef} aria-hidden="true" />
                 </div>
               )}
               </div>

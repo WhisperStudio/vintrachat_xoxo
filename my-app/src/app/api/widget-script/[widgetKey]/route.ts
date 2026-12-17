@@ -14,7 +14,7 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { WIDGET_ICON_ALIAS_MAP, WIDGET_ICON_OPTIONS, renderWidgetIcon } from '@/lib/widget-icons'
 import { getBusinessByWidgetKey } from '@/lib/widget.server'
 import { isWidgetOriginPermitted } from '@/lib/widget-security'
-import { installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '@/lib/widget-mobile.mjs'
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '@/lib/widget-mobile.mjs'
 import { ORB_ICON_SVG } from '@/components/chat/OrbIcon'
 
 function serializeForJs(value: unknown) {
@@ -724,7 +724,7 @@ export async function GET(
   var getSurfaceClasses = ${getSurfaceClasses.toString()};
   var getWidgetMotionClasses = ${getWidgetMotionClasses.toString()};
   var patchMarkup = ${patchWidgetMarkup.toString()};
-  var lastRenderedMessageId = '';
+  var messageScroll = (${createWidgetMessageScroll.toString()})();
   var viewportListenersBound = false;
   var EMBED_TOKEN = '';
   var CAPTCHA_TOKEN = '';
@@ -780,6 +780,7 @@ export async function GET(
   }
 
   function hideHost() {
+    messageScroll.reset();
     if (mobileViewportController) mobileViewportController.setOpen(false);
     if (!host) return;
     host.style.visibility = 'hidden';
@@ -1483,7 +1484,14 @@ export async function GET(
     var placement = normalizeChannelPlacement(state.config.settings && state.config.settings.channelPlacement);
     var label = function (channel) { return channel === 'chats' ? 'AI chat' : channel === 'support' ? 'Human support' : 'Tickets'; };
     var iconOnly = state.config.settings && state.config.settings.channelDisplay === 'icons';
-    var buttons = channels.map(function (channel) { return '<button type="button" data-widget-panel="' + channel + '" aria-label="' + label(channel) + '" title="' + label(channel) + '" aria-pressed="' + (state.activePanel === channel) + '"' + (state.sending ? ' disabled' : '') + '>' + (iconOnly ? renderConfiguredWidgetIconSlot(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard') : label(channel)) + '</button>'; }).join('');
+    var buttons = channels.map(function (channel) {
+      var caption = channel === 'support' && !iconOnly ? 'Support' : label(channel);
+      var icon = channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard';
+      return '<button type="button" data-widget-panel="' + channel + '" aria-label="' + caption +
+        '" title="' + label(channel) + '" aria-pressed="' + (state.activePanel === channel) + '"' +
+        (state.sending ? ' disabled' : '') + '>' + renderConfiguredWidgetIconSlot(icon) +
+        (iconOnly ? '' : '<span class="widget-channel-label">' + caption + '</span>') + '</button>';
+    }).join('');
     return '<nav class="widget-channel-nav widget-channel-nav--' + placement + '" aria-label="Conversations">' + (placement === 'menu' ? '<details><summary>' + label(state.activePanel) + '</summary><div>' + buttons + '</div></details>' : buttons) + '</nav>';
   }
 
@@ -2796,8 +2804,6 @@ export async function GET(
         var nextPanel = String(button.getAttribute('data-widget-panel') || 'chats');
         switchChannel(nextPanel);
         render();
-        var body = mount.querySelector('.chat-body');
-        if (body) body.scrollTop = nextPanel === 'tasks' ? 0 : body.scrollHeight;
         if (nextPanel === 'tasks') {
           mount.querySelector('.chat-header-back')?.focus();
           void loadTasks();
@@ -3009,12 +3015,7 @@ export async function GET(
     mount.className = 'vintra-widget vintra-root position-' + position;
     applyViewportStateToMount();
     var shouldShowWidget = state.open;
-    var previousBody = mount.querySelector('.chat-body');
-    var previousScroll = previousBody ? previousBody.scrollTop : 0;
-    var pinned = !previousBody || previousBody.scrollHeight - previousBody.clientHeight - previousScroll < 64;
     var lastMessage = state.messages[state.messages.length - 1];
-    var sentNow = lastMessage && lastMessage.role === 'user' && lastMessage.id !== lastRenderedMessageId;
-    lastRenderedMessageId = lastMessage ? lastMessage.id : '';
     var markup =
       '<div class="vintra-stack ' + themeClass + '" style="' + escapeHtml(themeStyle) + '">' +
         '<div class="' + classes([
@@ -3119,12 +3120,9 @@ export async function GET(
     var input = mount.querySelector('.chat-footer textarea');
     var body = mount.querySelector('.chat-body');
 
-    if (body && (state.awaitingVisitorName || state.feedbackOpen)) body.scrollTop = 0;
-    if (body && state.activePanel === 'chats' && !state.awaitingVisitorName && !state.feedbackOpen) {
-      window.requestAnimationFrame(function () {
-        body.scrollTop = showStarterCards ? 0 : (pinned || sentNow ? body.scrollHeight : previousScroll);
-      });
-    }
+    var scrollPanel = state.awaitingVisitorName ? 'contact' : state.feedbackOpen ? 'review'
+      : showStarterCards ? 'starter' : state.activePanel;
+    messageScroll.sync(state.open ? body : null, scrollPanel, lastMessage && lastMessage.id, state.messages.length);
 
     if (bubbleButton && iconChoice === 'orb' && orbStyle.hoverEnabled && !bubbleButton.vintraHoverBound) {
       bubbleButton.vintraHoverBound = true;

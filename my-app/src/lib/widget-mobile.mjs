@@ -35,8 +35,6 @@ export function installWidgetMobileViewport(root) {
   document.addEventListener('touchstart', touchStart, { passive: true });
   document.addEventListener('touchmove', touchMove, { passive: false });
   window.addEventListener('scroll', keepPageStill, { passive: true });
-  let pinned = true;
-  let observedBody = null;
   let editing = false;
   let fullHeight = window.innerHeight;
   function focusChanged(event) {
@@ -47,16 +45,6 @@ export function installWidgetMobileViewport(root) {
   }
   root.addEventListener('focusin', focusChanged);
   root.addEventListener('focusout', focusChanged);
-  function onScroll(event) {
-    const body = event.target;
-    if (body?.classList?.contains('chat-body')) pinned = body.scrollHeight - body.clientHeight - body.scrollTop < 64;
-  }
-  root.addEventListener('scroll', onScroll, true);
-  const observer = new ResizeObserver(() => {
-    const body = root.querySelector('.chat-body');
-    if (pinned && body?.querySelector('.widget-message-thread')) body.scrollTop = body.scrollHeight;
-  });
-  observer.observe(root);
 
   function release() {
     if (!locked) return;
@@ -75,12 +63,6 @@ export function installWidgetMobileViewport(root) {
 
   function sync() {
     frame = 0;
-    const body = root.querySelector('.chat-body');
-    if (body && body !== observedBody) {
-      if (observedBody) observer.unobserve(observedBody);
-      observedBody = body;
-      observer.observe(body);
-    }
     const fullscreen = open && media.matches;
     root.classList.toggle('widget-mobile-fullscreen', fullscreen);
     if (!fullscreen) { root.classList.remove('widget-keyboard-open'); release(); return; }
@@ -125,8 +107,6 @@ export function installWidgetMobileViewport(root) {
       document.removeEventListener('touchstart', touchStart);
       document.removeEventListener('touchmove', touchMove);
       window.removeEventListener('scroll', keepPageStill);
-      observer.disconnect();
-      root.removeEventListener('scroll', onScroll, true);
       root.removeEventListener('focusin', focusChanged);
       root.removeEventListener('focusout', focusChanged);
       window.cancelAnimationFrame(frame);
@@ -139,6 +119,50 @@ export function installWidgetMobileViewport(root) {
       release();
     },
   };
+}
+
+// Shared by the standalone script and React. Keep scrolling inside the widget.
+export function createWidgetMessageScroll() {
+  let body = null;
+  let thread = null;
+  let lastKey = '';
+  let pinned = true;
+  function onScroll() {
+    pinned = body.scrollHeight - body.clientHeight - body.scrollTop < 64;
+  }
+  function follow() {
+    if (body && thread && pinned) body.scrollTop = body.scrollHeight;
+  }
+  const observer = new ResizeObserver(follow);
+  function reset() {
+    observer.disconnect();
+    body?.removeEventListener('scroll', onScroll);
+    body = thread = null;
+    lastKey = '';
+  }
+  function sync(nextBody, panel, messageId, count) {
+    const conversation = panel === 'chats' || panel === 'support';
+    const nextThread = conversation && count ? nextBody?.querySelector('.widget-message-thread') : null;
+    if (nextBody !== body || nextThread !== thread) {
+      reset();
+      body = nextBody;
+      thread = nextThread;
+      if (body && thread) {
+        body.addEventListener('scroll', onScroll, { passive: true });
+        // Watch the content too. Images and fonts can grow after a reply arrives.
+        observer.observe(body);
+        observer.observe(thread);
+      }
+    }
+    if (!body) return;
+    const key = thread ? panel + ':' + count + ':' + messageId : panel;
+    if (key === lastKey) return;
+    lastKey = key;
+    pinned = true;
+    if (thread) follow();
+    else body.scrollTop = 0;
+  }
+  return { sync, reset };
 }
 
 export function shouldAnimateWidgetLauncher(open, hasOpened, unread, waiting) {

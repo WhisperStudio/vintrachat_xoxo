@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '../src/lib/widget-flow.mjs';
-import { installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '../src/lib/widget-mobile.mjs';
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup } from '../src/lib/widget-mobile.mjs';
 
 test('support off overrides tickets and handoff; old configurations retain their behavior', () => {
   const legacy = resolveWidgetFlow({ tasksEnabled: true });
@@ -75,7 +75,7 @@ function exportedScript() {
     widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
     getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
-    widgetStyles: '', ORB_ICON_SVG: '', installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup,
+    widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup,
     getBuiltinWidgetTranslations, getWidgetPageStyle, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact, getContextualWidgetSuggestions,
     ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
   });
@@ -223,10 +223,15 @@ test('navigation shows enabled channels as top tabs and migrates legacy menu pla
     state.config.settings.channelPlacement = placement;
     const markup = render();
     assert.equal((markup.match(/data-widget-panel=/g) || []).length, 3);
+    assert.equal((markup.match(/class="widget-channel-label"/g) || []).length, 3);
+    assert.equal((markup.match(/aria-pressed="true"/g) || []).length, 1);
+    assert.match(markup, /data-icon="FiHeadphones"/);
+    assert.match(markup, /data-icon="FiClipboard"/);
     assert.ok(markup.includes('widget-channel-nav--top-tabs'));
     assert.equal(markup.includes('<details>'), false);
   }
   state.config.settings.channelDisplay = 'icons';
+  assert.doesNotMatch(render(), /widget-channel-label/);
   assert.match(render(), /data-icon="FiMessageCircle"/);
   assert.match(render(), /aria-label="Human support"/);
   state.assistantEnabled = false;

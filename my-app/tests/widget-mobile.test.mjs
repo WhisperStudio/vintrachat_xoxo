@@ -1,7 +1,48 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '../src/lib/widget-mobile.mjs';
+import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher } from '../src/lib/widget-mobile.mjs';
+
+test('new chat messages follow the bottom in both channels, without resetting scroll on unrelated updates', () => {
+  let resize;
+  const observed = new Set();
+  const create = vm.runInNewContext(`(${createWidgetMessageScroll.toString()})`, {
+    ResizeObserver: class {
+      constructor(fn) { resize = fn; }
+      observe(node) { observed.add(node); }
+      disconnect() { observed.clear(); }
+    },
+  });
+  const thread = {};
+  const body = Object.assign(new EventTarget(), {
+    scrollHeight: 800, clientHeight: 300, scrollTop: 0,
+    querySelector: selector => selector === '.widget-message-thread' ? thread : null,
+  });
+  const scroll = create();
+  for (const channel of ['chats', 'support']) {
+    scroll.sync(body, channel, 'me', 5);
+    assert.equal(body.scrollTop, body.scrollHeight);
+    assert.ok(observed.has(body) && observed.has(thread));
+    body.scrollTop = 50;
+    body.dispatchEvent(new Event('scroll'));
+    scroll.sync(body, channel, 'me', 5);
+    resize();
+    assert.equal(body.scrollTop, 50, 'reading history survives a re-render');
+    body.scrollHeight += 600;
+    scroll.sync(body, channel, 'reply', 6);
+    assert.equal(body.scrollTop, body.scrollHeight);
+    body.scrollHeight += 120;
+    resize();
+    assert.equal(body.scrollTop, body.scrollHeight, 'late image or font changes');
+    scroll.sync(body, 'tasks', 'reply', 6);
+    assert.equal(body.scrollTop, 0);
+    body.scrollTop = 75;
+    scroll.sync(body, 'tasks', 'another', 7);
+    assert.equal(body.scrollTop, 75);
+  }
+  scroll.reset();
+  assert.equal(observed.size, 0);
+});
 
 function environment() {
   const listeners = new Map();
