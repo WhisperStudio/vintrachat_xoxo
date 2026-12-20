@@ -271,13 +271,12 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     ].join('|')
   }, [])
 
-  const ensureEmbedToken = async (forceRefresh = false) => {
-    const now = Date.now()
-    if (!forceRefresh && embedToken && embedTokenExpiresAt > now + 30_000) {
-      return embedToken
-    }
-
-    const response = await fetch(`/api/widget/embed-token?key=${encodeURIComponent(widgetKey)}`, {
+  const requestEmbedToken = async (includeConfig = false, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ key: widgetKey })
+    if (includeConfig) query.set('includeConfig', '1')
+    const response = await fetch(`/api/widget/embed-token?${query}`, {
+      signal,
+      cache: 'no-store',
       headers: {
         'X-Vintra-Fingerprint': fingerprintLight,
       },
@@ -292,7 +291,14 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     const expiresInSeconds = Math.max(60, Number(data.expiresInSeconds || 600))
     setEmbedToken(nextToken)
     setEmbedTokenExpiresAt(Date.now() + expiresInSeconds * 1000)
-    return nextToken
+    return { token: nextToken, config: data.config as WidgetConfigResponse | undefined }
+  }
+
+  const ensureEmbedToken = async (forceRefresh = false) => {
+    if (!forceRefresh && embedToken && embedTokenExpiresAt > Date.now() + 30_000) {
+      return embedToken
+    }
+    return (await requestEmbedToken()).token
   }
 
   useEffect(() => {
@@ -309,25 +315,14 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   }, [rateLimitUntil])
 
   useEffect(() => {
-    let active = true
+    const controller = new AbortController()
+    let autoOpenTimer: number | undefined
 
     async function loadConfig() {
       try {
-        const nextEmbedToken = await ensureEmbedToken()
-        const response = await fetch(`/api/widget/config?key=${encodeURIComponent(widgetKey)}`, {
-          headers: {
-            'X-Vintra-Embed-Token': nextEmbedToken,
-            'X-Vintra-Fingerprint': fingerprintLight,
-            ...(captchaToken ? { 'X-Vintra-Captcha-Token': captchaToken } : {}),
-          },
-        })
-        const data = await response.json()
-
-        if (!response.ok) {
-          throw new Error(data.details || data.error || 'Failed to load widget config')
-        }
-
-        if (!active) return
+        const { config: data } = await requestEmbedToken(true, controller.signal)
+        if (controller.signal.aborted) return
+        if (!data?.widgetConfig) throw new Error('Failed to load widget config')
 
         setConfigResponse(data)
         window.parent.postMessage(
@@ -344,10 +339,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         const delayMs = Number(data.widgetConfig?.settings?.delayMs || 0)
 
         if (shouldAutoOpen) {
-          window.setTimeout(() => setIsOpen(true), delayMs)
+          autoOpenTimer = window.setTimeout(() => setIsOpen(true), delayMs)
         }
       } catch (err) {
-        if (!active) return
+        if (controller.signal.aborted) return
         console.error(err)
         setError('Could not load the chat widget.')
         window.parent.postMessage(
@@ -365,9 +360,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     loadConfig()
 
     return () => {
-      active = false
+      controller.abort()
+      window.clearTimeout(autoOpenTimer)
     }
-  }, [captchaToken, fingerprintLight, widgetKey])
+  }, [fingerprintLight, widgetKey])
 
   useEffect(() => {
     const existingSessionId = window.localStorage.getItem(sessionStorageKey(widgetKey))
@@ -408,7 +404,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   }, [handoffEmail, handoffFormOpen, handoffName, handoffPhone, pendingHumanSupportText, widgetKey])
 
   useEffect(() => {
-    if (!sessionId || !resolveWidgetFlow(configResponse?.widgetConfig.settings, configResponse?.assistantConfig || {}).supportEnabled) return
+    if (!configResponse || !sessionId || !resolveWidgetFlow(configResponse.widgetConfig.settings, configResponse.assistantConfig || {}).supportEnabled) return
 
     let active = true
     let pollTimer: number | null = null

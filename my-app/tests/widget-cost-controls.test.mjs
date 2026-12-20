@@ -80,6 +80,42 @@ test('AI scan summary accepts evidenced text and falls back for invented numbers
   assert.equal(await summarizeWebsiteScan(result), result);
 });
 
+test('the startup token only includes public settings after access and rate checks', async () => {
+  const { publicWidgetPayload } = loadTs('../src/lib/widget.server.ts', {
+    require: () => ({ normalizeConversationCards: value => value }),
+  });
+  const business = {
+    id: 'test', name: 'Demo', chatWidgetKey: 'widget',
+    chatWidgetConfig: { allowedDomains: ['private.example'], colorTheme: 'corporate' },
+    chatAssistantConfig: { enabled: true, systemPrompt: 'private prompt' },
+  };
+  let allowed = true;
+  let withinLimit = true;
+  const modules = {
+    'next/server': { NextResponse: Response },
+    '@/lib/widget.server': { publicWidgetPayload, getBusinessByWidgetKey: async () => business },
+    '@/lib/widget-security': { isWidgetOriginPermitted: () => ({ allowed }), getWidgetRequestOrigin: () => 'https://example.com', getClientIp: () => 'local' },
+    '@/lib/widget-embed-token.server': { getOrCreateWidgetEmbedSecret: async () => 'secret', createWidgetEmbedToken: () => 'session' },
+    '@/lib/server-rate-limit': { consumeServerRateLimit: async () => ({ allowed: withinLimit }) },
+  };
+  const { GET } = loadTs('../src/app/api/widget/embed-token/route.ts', { require: name => modules[name] });
+  const request = { headers: new Headers({ 'x-vintra-fingerprint': 'browser' }), nextUrl: new URL('https://example.com/?key=widget') };
+  assert.equal((await (await GET(request)).json()).config, undefined);
+  request.nextUrl.searchParams.set('includeConfig', '1');
+  const response = await GET(request);
+  assert.match(response.headers.get('cache-control'), /no-store/);
+  const data = await response.json();
+  assert.equal(data.token, 'session');
+  assert.equal(data.config.widgetConfig.colorTheme, 'corporate');
+  assert.doesNotMatch(JSON.stringify(data), /private|secret/);
+  withinLimit = false;
+  assert.equal((await GET(request)).status, 429);
+  allowed = false;
+  const blocked = await GET(request);
+  assert.equal(blocked.status, 403);
+  assert.equal((await blocked.json()).config, undefined);
+});
+
 test('widget lookup uses indexed queries, never scans other businesses, and preserves legacy widgets', async () => {
   let modern = true;
   const queries = [];

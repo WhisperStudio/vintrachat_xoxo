@@ -232,6 +232,16 @@ export function toPublicAssistantConfig(
   }
 }
 
+export function publicWidgetPayload(business: WidgetBusinessRecord) {
+  return {
+    businessName: business.name,
+    widgetKey: business.chatWidgetKey,
+    widgetConfig: toPublicWidgetConfig(business.chatWidgetConfig),
+    assistantEnabled: business.chatAssistantConfig?.enabled ?? true,
+    assistantConfig: toPublicAssistantConfig(business.chatAssistantConfig),
+  }
+}
+
 export async function getBusinessByWidgetKey(
   widgetKey: string
 ): Promise<WidgetBusinessRecord | null> {

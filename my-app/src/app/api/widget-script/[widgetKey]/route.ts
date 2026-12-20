@@ -465,6 +465,28 @@ ${readFileSync(join(process.cwd(), 'src/app/landings/auth/chatWidget/components/
   z-index: 10001;
 }
 
+.vintra-stack > .widget-icon[aria-busy="true"] .widget-icon-inner {
+  opacity: 0.35;
+}
+
+.vintra-stack .widget-launcher-spinner {
+  z-index: 2;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 20px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: vintra-loading 0.8s linear infinite;
+}
+
+@keyframes vintra-loading { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .vintra-stack .widget-launcher-spinner { animation: none; }
+}
+
 .vintra-root.viewport-mobile .chat-widget.open + .widget-icon {
   transform: translateY(6px) scale(0.9);
   opacity: 0.88;
@@ -505,6 +527,30 @@ export async function GET(
   const origin = req.nextUrl.origin
   const debugMode = req.nextUrl.searchParams.get('debug') === '1'
   const forceOpen = req.nextUrl.searchParams.get('open') === '1'
+
+  // Render only the launcher until the authenticated configuration arrives.
+  const config = business.chatWidgetConfig
+  const bubble = config.bubbleStyle
+  const launcherConfig = {
+    position: config.position,
+    visibility: config.visibility,
+    language: business.chatAssistantConfig?.localization?.defaultLanguage || 'no',
+    colorTheme: config.colorTheme,
+    appearance: { glassLookEnabled: config.appearance?.glassLookEnabled },
+    widgetIcons: { launcherIcon: config.widgetIcons?.launcherIcon },
+    bubbleStyle: bubble && {
+      launcherPreset: bubble.launcherPreset,
+      mascotUrl: bubble.launcherPreset === 'mascot' ? safeMascotUrl(bubble.mascotUrl) : undefined,
+      launcherLabel: bubble.launcherLabel,
+      showStatus: bubble.showStatus,
+      iconChoice: bubble.iconChoice,
+      borderType: bubble.borderType,
+      shape: bubble.shape,
+      shadowType: bubble.shadowType,
+      animationType: bubble.animationType,
+      sizeType: bubble.sizeType,
+    },
+  }
 
   const script = `(function () {
   var getWidgetChannels = ${getWidgetChannels.toString()};
@@ -631,6 +677,7 @@ export async function GET(
 
     if (normalizedRule.charAt(normalizedRule.length - 1) === '*') {
       var prefix = normalizedRule.slice(0, -1);
+      if (prefix.endsWith('/')) prefix = prefix.slice(0, -1);
       if (!prefix || prefix === '/') return true;
       return pathname === prefix || pathname.indexOf(prefix + '/') === 0;
     }
@@ -667,7 +714,7 @@ export async function GET(
     if (!mount) return;
     mount.classList.toggle('viewport-mobile', !!state.compactViewport);
     mount.classList.toggle('viewport-keyboard-open', state.keyboardOffset > 0);
-    if (mobileViewportController) mobileViewportController.setOpen(state.open);
+    if (mobileViewportController) mobileViewportController.setOpen(state.configLoaded && state.open);
   }
 
   function getViewportMetrics() {
@@ -924,7 +971,8 @@ export async function GET(
     inputValue: storedDraftValue,
     error: '',
     assistantEnabled: true,
-    config: null,
+    config: ${serializeForJs(launcherConfig).replace(/</g, '\\u003c')},
+    focusWhenReady: false,
     assistantConfig: null,
     configLoaded: false,
     messages: [],
@@ -2272,10 +2320,11 @@ export async function GET(
     }
   }
 
-  async function loadEmbedToken(forceRefresh) {
-    if (EMBED_TOKEN && !forceRefresh) return EMBED_TOKEN;
+  async function loadEmbedToken(forceRefresh, includeConfig) {
+    if (EMBED_TOKEN && !forceRefresh && !includeConfig) return;
 
-    var response = await fetch(ORIGIN + '/api/widget/embed-token?key=' + encodeURIComponent(WIDGET_KEY), {
+    var url = ORIGIN + '/api/widget/embed-token?key=' + encodeURIComponent(WIDGET_KEY);
+    var response = await fetch(url + (includeConfig ? '&includeConfig=1' : ''), {
       method: 'GET',
       mode: 'cors',
       cache: 'no-store',
@@ -2297,7 +2346,7 @@ export async function GET(
       throw new Error('Missing widget token');
     }
 
-    return EMBED_TOKEN;
+    return json.config;
   }
 
   async function fetchWithEmbedToken(url, options, retryOnForbidden) {
@@ -2512,9 +2561,9 @@ export async function GET(
         if (state.open) {
           state.hasOpenedOnce = true;
           state.hasUnreadWhileClosed = false;
-          refreshFaqSuggestions();
+          if (state.configLoaded) refreshFaqSuggestions();
           state.composerFocused = false;
-          if (state.activePanel === 'tasks') {
+          if (state.configLoaded && state.activePanel === 'tasks') {
             void loadTasks();
           }
         }
@@ -2524,7 +2573,8 @@ export async function GET(
           state.starterCardPageIndex = 0;
         }
         render();
-        if (state.open && event.detail === 0) focusComposerInput();
+        state.focusWhenReady = state.open && !state.configLoaded && event.detail === 0;
+        if (state.open && state.configLoaded && event.detail === 0) focusComposerInput();
         else if (!state.open) mount.querySelector('.widget-icon')?.focus();
         return;
       }
@@ -2816,30 +2866,15 @@ export async function GET(
   }
 
   function render() {
-    if (!state.configLoaded || !state.config) {
+    if (!state.config || !shouldShowForCurrentLocation(state.config)) {
       hideHost();
       return;
     }
 
-    if (!shouldShowForCurrentLocation(state.config)) {
-      hideHost();
-      return;
-    }
-
-    if (getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled).indexOf(state.activePanel) < 0) switchChannel(getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled)[0] || 'chats');
-    if (!getFlow().supportEnabled) { state.supportStatus = ''; state.awaitingVisitorName = false; }
     showHost();
 
     var config = state.config || {};
     var bubbleStyle = config.bubbleStyle || {};
-    var headerStyle = config.headerStyle || {};
-    var bodyStyle = config.bodyStyle || {};
-    var footerStyle = config.footerStyle || {};
-    var headerCornerStyle = headerStyle.cornerStyle || (headerStyle.borderType === 'rounded' ? 'rounded' : 'square');
-    var headerShowBorder = typeof headerStyle.showBorder === 'boolean' ? headerStyle.showBorder : (headerStyle.borderType === 'solid' || headerStyle.borderType === 'rounded');
-    var footerCornerStyle = footerStyle.cornerStyle || (footerStyle.borderType === 'rounded' ? 'rounded' : 'square');
-    var footerShowBorder = typeof footerStyle.showBorder === 'boolean' ? footerStyle.showBorder : (footerStyle.borderType === 'solid' || footerStyle.borderType === 'rounded');
-    var assistantConfig = getAssistantConfig();
     var theme = getThemeName(config);
     var themeVariables = THEME_VARS_BY_NAME[theme] || THEME_VARS_BY_NAME.modern || {};
     var themeStyle = Object.keys(themeVariables).map(function (name) { return name + ':' + themeVariables[name]; }).join(';');
@@ -2856,6 +2891,57 @@ export async function GET(
       bubbleStyle.animationType &&
       bubbleStyle.animationType !== 'none' &&
       shouldAnimateLauncher(state.open, state.hasOpenedOnce, state.hasUnreadWhileClosed, isWaitingForReply());
+    var orbPhase = iconChoice === 'orb' ? getOrbPhase(orbStyle) : 'none';
+    var orbGlyphList = iconChoice === 'orb' ? getOrbGlyphList(orbStyle, orbPhase) : [];
+    var orbGlyph = orbGlyphList.length ? orbGlyphList[state.orbCycleTick % orbGlyphList.length] : '';
+    mount.className = 'vintra-widget vintra-root position-' + position;
+    applyViewportStateToMount();
+    var stack = '<div class="vintra-stack ' + themeClass + '" style="' + escapeHtml(themeStyle) + '">';
+    var pending = state.open && !state.configLoaded;
+    var launcherLabel = pending ? uiText('Loading...') : uiText(state.open ? 'Close chat' : 'Open chat');
+    var launcher =
+      '<button type="button" class="' + escapeHtml(classes([
+        'widget-icon launcher-custom',
+        bubbleStyle.launcherPreset === 'mascot' ? 'widget-icon--mascot' : '',
+        'border-' + (bubbleStyle.borderType || 'none'),
+        'shadow-' + (bubbleStyle.shadowType || 'none'),
+        shouldAnimateBubble ? 'animation-' + bubbleStyle.animationType : 'animation-none',
+        'size-' + (bubbleStyle.sizeType || 'medium'),
+        iconChoice === 'orb' ? 'widget-icon--orb' : '',
+        iconChoice === 'orb' && orbPhase === 'hover' ? 'widget-icon--orb-hover' : '',
+        iconChoice === 'orb' && orbPhase === 'reply' ? 'widget-icon--orb-replying' : '',
+        iconChoice === 'orb' && orbPhase === 'inactive' ? 'widget-icon--orb-idle' : ''
+      ])) + '" aria-busy="' + pending + '" aria-expanded="' + (state.open && state.configLoaded ? 'true' : 'false') + '" aria-label="' + escapeHtml(launcherLabel) + '">' +
+        createLauncherArtwork(bubbleStyle.borderType, bubbleStyle.shape) +
+        (pending ? '<span class="widget-launcher-spinner" aria-hidden="true"></span>' : '') +
+        '<span class="widget-icon-inner" aria-hidden="true">' +
+          (bubbleStyle.launcherPreset !== 'mascot' && iconChoice === 'orb' ? '<span class="' + classes([
+            'widget-orb-avatar',
+            'widget-icon--orb-mode-' + (orbPhase === 'hover' ? 'color-shift' : orbPhase === 'reply' ? 'pulse' : 'spin')
+          ]) + '">' +
+            ${serializeForJs(ORB_ICON_SVG)} +
+          '</span>' : '') +
+          (bubbleStyle.launcherPreset === 'mascot' ? '<span class="widget-mascot"><img src="' + escapeHtml(safeMascotUrl(bubbleStyle.mascotUrl) || ORIGIN + '/image/vintra-mascot.svg') + '" alt=""></span><span class="widget-launcher-label">' + escapeHtml(bubbleStyle.launcherLabel || 'Chat with us') + '</span>' : iconChoice === 'orb' && orbGlyph ? '<span class="widget-orb-overlay widget-orb-overlay--glyph widget-orb-overlay--' + orbPhase + '">' + escapeHtml(orbGlyph) + '</span>' : (iconChoice === 'orb' ? '' : bubbleIcon)) +
+          (bubbleStyle.showStatus ? '<span class="status-dot"></span>' : '') +
+        '</span>' +
+      '</button>';
+
+    if (!state.configLoaded) {
+      // Reserve the panel's DOM slot to keep the same button and focus when ready.
+      patchMarkup(mount, stack + '<div hidden></div>' + launcher + '</div>');
+      return;
+    }
+
+    if (getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled).indexOf(state.activePanel) < 0) switchChannel(getWidgetChannels(state.assistantEnabled, getFlow().supportEnabled, getFlow().ticketsEnabled)[0] || 'chats');
+    if (!getFlow().supportEnabled) { state.supportStatus = ''; state.awaitingVisitorName = false; }
+    var headerStyle = config.headerStyle || {};
+    var bodyStyle = config.bodyStyle || {};
+    var footerStyle = config.footerStyle || {};
+    var headerCornerStyle = headerStyle.cornerStyle || (headerStyle.borderType === 'rounded' ? 'rounded' : 'square');
+    var headerShowBorder = typeof headerStyle.showBorder === 'boolean' ? headerStyle.showBorder : (headerStyle.borderType === 'solid' || headerStyle.borderType === 'rounded');
+    var footerCornerStyle = footerStyle.cornerStyle || (footerStyle.borderType === 'rounded' ? 'rounded' : 'square');
+    var footerShowBorder = typeof footerStyle.showBorder === 'boolean' ? footerStyle.showBorder : (footerStyle.borderType === 'solid' || footerStyle.borderType === 'rounded');
+    var assistantConfig = getAssistantConfig();
     var logoStyle = getLogoStyle(config);
     if (state.open && assistantConfig.faqSuggestionsEnabled && !state.faqSuggestionsDismissed && state.messages.length <= 1 && !state.faqSuggestions.length) {
       refreshFaqSuggestions();
@@ -2873,13 +2959,8 @@ export async function GET(
           ' />' +
         '</div>'
       : (headerIconMarkup ? '<div class="' + avatarClass + '">' + headerIconMarkup + '</div>' : '');
-    var orbPhase = iconChoice === 'orb' ? getOrbPhase(orbStyle) : 'none';
-    var orbGlyphList = iconChoice === 'orb' ? getOrbGlyphList(orbStyle, orbPhase) : [];
-    var orbGlyph = orbGlyphList.length ? orbGlyphList[state.orbCycleTick % orbGlyphList.length] : '';
-
     syncOrbTicker(orbStyle, orbPhase, orbGlyphList);
     syncOrbInactivity(orbStyle, orbPhase);
-
     var starterCardsMarkupState = getStarterCardsMarkup(config);
     var starterCardsMarkup = starterCardsMarkupState.html;
     var showStarterCards = starterCardsMarkupState.showStarterCards && state.activePanel === 'chats';
@@ -2899,12 +2980,10 @@ export async function GET(
         escapeHtml(supportIntro) + '</p>' + (hasResumableSupportStatus(state.supportStatus) ? '' :
           '<button type="button" class="widget-start-support">Contact the team</button>') + '</div>' + panelMarkup;
     }
-    mount.className = 'vintra-widget vintra-root position-' + position;
-    applyViewportStateToMount();
     var shouldShowWidget = state.open;
     var lastMessage = state.messages[state.messages.length - 1];
     var markup =
-      '<div class="vintra-stack ' + themeClass + '" style="' + escapeHtml(themeStyle) + '">' +
+      stack +
         '<div class="' + classes([
           'chat-widget',
           getWidgetMotionClasses(appearance),
@@ -2971,30 +3050,7 @@ export async function GET(
           ) : '') +
         '</div>' +
         startCardMarkup() +
-        '<button type="button" class="' + classes([
-          'widget-icon launcher-custom',
-          bubbleStyle.launcherPreset === 'mascot' ? 'widget-icon--mascot' : '',
-          'border-' + (bubbleStyle.borderType || 'none'),
-          'shadow-' + (bubbleStyle.shadowType || 'none'),
-          shouldAnimateBubble ? 'animation-' + bubbleStyle.animationType : 'animation-none',
-          'size-' + (bubbleStyle.sizeType || 'medium'),
-          iconChoice === 'orb' ? 'widget-icon--orb' : '',
-          iconChoice === 'orb' && orbPhase === 'hover' ? 'widget-icon--orb-hover' : '',
-          iconChoice === 'orb' && orbPhase === 'reply' ? 'widget-icon--orb-replying' : '',
-          iconChoice === 'orb' && orbPhase === 'inactive' ? 'widget-icon--orb-idle' : ''
-        ]) + '" aria-expanded="' + (state.open ? 'true' : 'false') + '" aria-label="' + (state.open ? 'Close chat' : 'Open chat') + '">' +
-          createLauncherArtwork(bubbleStyle.borderType, bubbleStyle.shape) +
-          '<span class="widget-icon-inner" aria-hidden="true">' +
-            (bubbleStyle.launcherPreset !== 'mascot' && iconChoice === 'orb' ? '<span class="' + classes([
-              'widget-orb-avatar',
-              'widget-icon--orb-mode-' + (orbPhase === 'hover' ? 'color-shift' : orbPhase === 'reply' ? 'pulse' : 'spin')
-            ]) + '">' +
-              ${serializeForJs(ORB_ICON_SVG)} +
-            '</span>' : '') +
-            (bubbleStyle.launcherPreset === 'mascot' ? '<span class="widget-mascot"><img src="' + escapeHtml(safeMascotUrl(bubbleStyle.mascotUrl) || ORIGIN + '/image/vintra-mascot.svg') + '" alt=""></span><span class="widget-launcher-label">' + escapeHtml(bubbleStyle.launcherLabel || 'Chat with us') + '</span>' : iconChoice === 'orb' && orbGlyph ? '<span class="widget-orb-overlay widget-orb-overlay--glyph widget-orb-overlay--' + orbPhase + '">' + escapeHtml(orbGlyph) + '</span>' : (iconChoice === 'orb' ? '' : bubbleIcon)) +
-            (bubbleStyle.showStatus ? '<span class="status-dot"></span>' : '') +
-          '</span>' +
-        '</button>' +
+        launcher +
       '</div>';
 
     patchMarkup(mount, markup);
@@ -3057,33 +3113,17 @@ export async function GET(
 
   async function loadConfig() {
     try {
-      await loadEmbedToken();
-      var response = await fetch(ORIGIN + '/api/widget/config?key=' + encodeURIComponent(WIDGET_KEY), {
-        mode: 'cors',
-        headers: {
-          'X-Vintra-Embed-Token': EMBED_TOKEN,
-          'X-Vintra-Fingerprint': FINGERPRINT_LIGHT,
-          ...(APP_ORIGIN ? { 'X-Vintra-App-Origin': APP_ORIGIN } : {}),
-          ...(CAPTCHA_TOKEN ? { 'X-Vintra-Captcha-Token': CAPTCHA_TOKEN } : {}),
-          ...(DEBUG_MODE ? { 'X-Vintra-Debug': '1' } : {})
-        }
-      });
-      var json = await response.json();
+      var json = await loadEmbedToken(false, true);
+      if (!json || !json.widgetConfig) throw new Error('Failed to load widget config');
 
-      if (!response.ok) {
-        throw new Error(json && (json.details || json.error) ? (json.details || json.error) : 'Failed to load widget config');
-      }
-
-      state.config = json.widgetConfig || null;
+      state.config = json.widgetConfig;
       state.assistantConfig = json.assistantConfig || null;
       state.assistantEnabled = json.assistantEnabled !== false;
       state.configLoaded = true;
       var languages = getLanguages();
       var savedLanguage = '';
       try { savedLanguage = window.localStorage.getItem('vintra-widget-language:' + WIDGET_KEY) || ''; } catch (error) {}
-      void translateWidget(languages.enabled && languages.allowed.includes(savedLanguage) ? savedLanguage : languages.primary);
-
-      if (FORCE_OPEN || (state.config && state.config.settings && state.config.settings.autoOpen)) {
+      if (!state.hasOpenedOnce && state.config.settings && state.config.settings.autoOpen) {
         state.open = true;
         state.hasOpenedOnce = true;
         state.hasUnreadWhileClosed = false;
@@ -3096,7 +3136,9 @@ export async function GET(
 
       refreshFaqSuggestions();
 
-      render();
+      void translateWidget(languages.enabled && languages.allowed.includes(savedLanguage) ? savedLanguage : languages.primary);
+      if (state.focusWhenReady && state.open) focusComposerInput();
+      state.focusWhenReady = false;
       if (isTasksTabEnabled()) {
         window.setInterval(function () {
           if (state.open && !document.hidden && state.activePanel === 'tasks' && state.tasks.length && !state.taskSubmitting) void loadTasks();
@@ -3411,7 +3453,9 @@ export async function GET(
     bindLocationListeners();
     setDebug('Script loaded');
     bindWidgetActions();
-    loadConfig();
+    state.uiLanguage = Object.prototype.hasOwnProperty.call(languageNames, state.config.language) ? state.config.language : 'no';
+    void loadConfig();
+    render();
   }
 
   if (document.body || document.documentElement) {

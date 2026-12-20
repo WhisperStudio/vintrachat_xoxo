@@ -72,7 +72,7 @@ function exportedScript() {
   visit(source);
   assert.ok(template);
   return vm.runInNewContext(template, {
-    widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
+    launcherConfig: {}, widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
     getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
     widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery,
@@ -92,6 +92,55 @@ function installedFunctions(...names) {
   assert.equal(declarations.length, names.length);
   return declarations.join('\n');
 }
+
+test('launcher appears before authorization, obeys visibility rules and never renders messages while waiting', () => {
+  const state = { config: { position: 'bottom-left', visibility: { hideOnPaths: ['/private/*'] } } };
+  const location = { pathname: '/private/account' };
+  const mount = {};
+  let markup;
+  const render = vm.runInNewContext(`${installedFunctions('render', 'shouldShowForCurrentLocation', 'matchesVisibilityRule',
+    'normalizeVisibilityPathRule', 'getCurrentPathname', 'getPosition', 'getThemeName', 'getAppearance',
+    'classes', 'getOrbStyle', 'renderIconSlot', 'getInterfaceIcon', 'getWidgetInterfaceIcons',
+    'getAssistantWidgetIcons', 'getAssistantConfig')}\nrender`, {
+    state, mount, window: { location }, THEME_VARS_BY_NAME: {}, THEME_CLASS_BY_NAME: {}, icons: { chat: 'icon' },
+    hideHost() { markup = ''; }, showHost() {}, applyViewportStateToMount() {},
+    uiText: text => text, escapeHtml: text => text, renderConfiguredWidgetIconSlot: () => '',
+    createLauncherArtwork: () => '', patchMarkup(_, html) { markup = html; },
+  });
+  render();
+  assert.equal(markup, '');
+  location.pathname = '/';
+  render();
+  assert.match(mount.className, /position-bottom-left/);
+  assert.match(markup, /widget-icon launcher-custom/);
+  assert.doesNotMatch(markup, /chat-widget|textarea/);
+  state.open = true;
+  render();
+  assert.match(markup, /aria-busy="true"/);
+  assert.doesNotMatch(markup, /chat-widget|textarea/);
+  state.config = null;
+  render();
+  assert.equal(markup, '');
+});
+
+test('startup obtains config and token in one request and preserves a visitor closing during loading', async () => {
+  const urls = [];
+  const state = { open: false, hasOpenedOnce: true };
+  const context = {
+    state, ORIGIN: 'https://example.com', WIDGET_KEY: 'test', EMBED_TOKEN: '', APP_ORIGIN: '', DEBUG_MODE: false,
+    FINGERPRINT_LIGHT: 'browser', window: {}, getLanguages: () => ({ primary: 'no' }),
+    isTasksTabEnabled: () => false, translateWidget() {}, refreshFaqSuggestions() {}, hideHost() {}, setDebug() {},
+    fetch: async url => {
+      urls.push(url);
+      return { ok: true, json: async () => ({ token: 'session', config: { widgetConfig: { settings: { autoOpen: true } } } }) };
+    },
+  };
+  await vm.runInNewContext(`${installedFunctions('loadConfig', 'loadEmbedToken')}\nloadConfig()`, context);
+  assert.deepEqual(urls, ['https://example.com/api/widget/embed-token?key=test&includeConfig=1']);
+  assert.equal(context.EMBED_TOKEN, 'session');
+  assert.equal(state.configLoaded, true);
+  assert.equal(state.open, false);
+});
 
 test('only team takeover events get visitor-facing wording, including old transcripts', () => {
   const translations = getBuiltinWidgetTranslations('no');

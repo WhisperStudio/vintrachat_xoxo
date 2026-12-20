@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getBusinessByWidgetKey } from '@/lib/widget.server'
+import { getBusinessByWidgetKey, publicWidgetPayload } from '@/lib/widget.server'
 import { isWidgetOriginPermitted, getClientIp, getWidgetRequestOrigin } from '@/lib/widget-security'
 import { createWidgetEmbedToken, getOrCreateWidgetEmbedSecret } from '@/lib/widget-embed-token.server'
 import { consumeServerRateLimit } from '@/lib/server-rate-limit'
@@ -10,6 +10,7 @@ function corsHeaders(origin?: string | null) {
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers':
       'Content-Type, X-Vintra-Embed-Token, X-Vintra-Fingerprint, X-Vintra-Captcha-Token, X-Vintra-App-Origin, X-Vintra-Debug',
+    'Cache-Control': 'private, no-store',
     Vary: 'Origin',
   }
 }
@@ -28,12 +29,6 @@ export async function GET(req: NextRequest) {
     const widgetKey = req.nextUrl.searchParams.get('key') || ''
     const requestOrigin = getWidgetRequestOrigin(req)
     const fingerprint = String(req.headers.get('x-vintra-fingerprint') || '').trim()
-    console.log('[widget/embed-token] request start', {
-      widgetKey,
-      requestOrigin,
-      pathname: req.nextUrl.pathname,
-    })
-
     if (!widgetKey) {
       console.log('[widget/embed-token] missing widget key')
       return NextResponse.json({ error: 'Missing widget key' }, { status: 400, headers })
@@ -53,13 +48,6 @@ export async function GET(req: NextRequest) {
       })
       return NextResponse.json({ error: 'Widget not found' }, { status: 404, headers })
     }
-
-    console.log('[widget/embed-token] business resolved', {
-      businessId: business.id,
-      businessName: business.name,
-      resolvedWidgetKey: business.chatWidgetKey,
-      allowedDomains: business.chatWidgetConfig.allowedDomains || [],
-    })
 
     const originCheck = isWidgetOriginPermitted(req, business.chatWidgetConfig.allowedDomains)
     if (!originCheck.allowed) {
@@ -93,19 +81,7 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    console.log('[widget/embed-token] origin allowed', {
-      widgetKey,
-      requestOrigin,
-      internal: Boolean((originCheck as { internal?: boolean }).internal),
-      debug: Boolean((originCheck as { debug?: boolean }).debug),
-    })
-
     const secret = await getOrCreateWidgetEmbedSecret(business.id)
-    console.log('[widget/embed-token] embed secret ready', {
-      businessId: business.id,
-      secretLength: secret.length,
-    })
-
     const token = createWidgetEmbedToken({
       businessId: business.id,
       widgetKey,
@@ -115,19 +91,13 @@ export async function GET(req: NextRequest) {
       expiresInSeconds: 10 * 60,
     })
 
-    console.log('[widget/embed-token] token created', {
-      businessId: business.id,
-      widgetKey,
-      origin: requestOrigin,
-      fingerprint,
-      expiresInSeconds: 10 * 60,
-      tokenPrefix: token.slice(0, 12),
-    })
-
     return NextResponse.json(
       {
         token,
         expiresInSeconds: 10 * 60,
+        ...(req.nextUrl.searchParams.get('includeConfig') === '1'
+          ? { config: publicWidgetPayload(business) }
+          : {}),
       },
       { headers }
     )

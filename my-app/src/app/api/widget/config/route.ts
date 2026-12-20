@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getBusinessByWidgetKey, toPublicAssistantConfig, toPublicWidgetConfig } from '@/lib/widget.server'
+import { getBusinessByWidgetKey, publicWidgetPayload } from '@/lib/widget.server'
 import { authorizeWidgetRequest } from '@/lib/widget-embed-token.server'
 
 export const dynamic = 'force-dynamic'
@@ -43,13 +43,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: access.reason }, { status: 403, headers })
     }
 
-    return NextResponse.json({
-      businessName: business.name,
-      widgetKey: business.chatWidgetKey,
-      widgetConfig: toPublicWidgetConfig(business.chatWidgetConfig),
-      assistantEnabled: business.chatAssistantConfig?.enabled ?? true,
-      assistantConfig: toPublicAssistantConfig(business.chatAssistantConfig),
-    }, { headers })
+    return NextResponse.json(publicWidgetPayload(business), { headers })
   } catch (error) {
     console.error('Widget config error:', error)
     const headers = corsHeaders(req.headers.get('origin'))
