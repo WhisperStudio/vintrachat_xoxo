@@ -304,6 +304,21 @@ export interface SupportTaskCategory {
   updatedAt: Date;
 }
 
+export type WidgetTicket = {
+  id: string
+  title: string
+  description: string
+  status: string
+  createdAt: string
+  canReply: boolean
+  replies: { id: string; text: string; role: 'visitor' | 'support'; createdAt: string }[]
+}
+
+export type WidgetTicketSubmission = { requestId: string; description: string } & (
+  | { taskId: string }
+  | { title: string; visitorName: string; visitorEmail: string; visitorPhone: string }
+)
+
 export interface SupportTask {
   id: string;
   businessId: string;
@@ -328,6 +343,7 @@ export interface SupportTask {
   chatPageUrl?: string;
   chatCountryCode?: string;
   comments?: SupportTaskComment[];
+  publicReplies?: { id: string; text: string; role: 'visitor' | 'support'; createdAt: Date }[];
 }
 
 export interface BusinessFeedback {

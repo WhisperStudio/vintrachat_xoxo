@@ -9,7 +9,7 @@ import './LiveChatWidget.css'
 import { resolveWidgetFlow, validateWidgetContact } from '@/lib/widget-flow.mjs'
 import { supportCopy } from '@/lib/widget-support-copy.mjs'
 import { siteConfig } from '@/lib/site-config'
-import type { ChatAssistantConfig, ChatWidgetConfig } from '@/types/database'
+import type { ChatAssistantConfig, ChatWidgetConfig, WidgetTicket, WidgetTicketSubmission } from '@/types/database'
 
 type WidgetMessage = {
   id: string
@@ -124,10 +124,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   const [activeChannel, setActiveChannel] = useState<'chats' | 'support' | 'tasks'>('chats')
   const [supportSessionId, setSupportSessionId] = useState<string | null>(() => typeof window === 'undefined' ? null : window.localStorage.getItem('vintra-support-session:' + widgetKey))
   const aiDraftRef = useRef('')
-  const supportDraftRef = useRef('')
+  const supportDraftRef = useRef(typeof window === 'undefined' ? '' : window.localStorage.getItem(draftStorageKey(widgetKey) + ':support') || '')
   const changeChannel = (channel: 'chats' | 'support' | 'tasks') => {
     if (activeChannel === 'chats') aiDraftRef.current = inputValue
-    if (activeChannel === 'support') supportDraftRef.current = inputValue
+    if (activeChannel === 'support') supportDraftRef.current = handoffFormOpen ? pendingHumanSupportText : inputValue
     setInputValue(channel === 'support' ? supportDraftRef.current : channel === 'chats' ? aiDraftRef.current : '')
     setActiveChannel(channel)
     setError(null)
@@ -222,11 +222,15 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   const [isSending, setIsSending] = useState(false)
   const [supportChatStatus, setSupportChatStatus] = useState<SupportChatState>('none')
   const [supportTypingAt, setSupportTypingAt] = useState<string | null>(null)
-  const [contactInfoSaved, setContactInfoSaved] = useState(() => Boolean(readStoredVisitorContact(widgetKey).name))
+  const [seenSupportReply, setSeenSupportReply] = useState('')
+  const latestSupportReply = [...supportMessages].reverse().find(entry => entry.role === 'support')?.id || ''
+  useEffect(() => {
+    if (activeChannel === 'support' && isOpen) setSeenSupportReply(latestSupportReply)
+  }, [activeChannel, isOpen, latestSupportReply])
   const [error, setError] = useState<string | null>(null)
-  const [ticketRefreshNonce, setTicketRefreshNonce] = useState(0)
+  const ticketLoadVersion = useRef(0)
   const [ticketOpenRequest, setTicketOpenRequest] = useState(0)
-  const [tickets, setTickets] = useState<{ id: string; title: string; description: string; status: string }[]>([])
+  const [tickets, setTickets] = useState<WidgetTicket[]>([])
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [feedbackRating, setFeedbackRating] = useState(0)
   const [feedbackText, setFeedbackText] = useState('')
@@ -367,9 +371,9 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
 
   useEffect(() => {
     const existingSessionId = window.localStorage.getItem(sessionStorageKey(widgetKey))
-    if (existingSessionId) {
-      setSessionId(existingSessionId)
-    }
+    const currentSession = existingSessionId || crypto.randomUUID()
+    if (!existingSessionId) window.localStorage.setItem(sessionStorageKey(widgetKey), currentSession)
+    setSessionId(currentSession)
     const existingCaptchaToken = window.sessionStorage.getItem(`vintra-widget-captcha:${widgetKey}`)
     if (existingCaptchaToken) {
       setCaptchaToken(existingCaptchaToken)
@@ -377,8 +381,9 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   }, [widgetKey])
 
   useEffect(() => {
-    window.localStorage.setItem(draftStorageKey(widgetKey), inputValue)
-  }, [inputValue, widgetKey])
+    if (activeChannel === 'tasks') return
+    window.localStorage.setItem(draftStorageKey(widgetKey) + (activeChannel === 'support' ? ':support' : ''), inputValue)
+  }, [activeChannel, inputValue, widgetKey])
 
   useEffect(() => {
     try {
@@ -504,7 +509,8 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   }, [configResponse, isOpen, widgetKey, startCardVisible])
 
   const config = configResponse?.widgetConfig
-  const supportAllowed = resolveWidgetFlow(configResponse?.widgetConfig.settings, configResponse?.assistantConfig || {}).supportEnabled
+  const flow = resolveWidgetFlow(configResponse?.widgetConfig.settings, configResponse?.assistantConfig || {})
+  const supportAllowed = flow.supportEnabled
   const isHumanSupportOpen = supportAllowed && activeChannel === 'support' && supportChatStatus === 'open'
   const isHumanSupportPending = supportAllowed && activeChannel === 'support' && supportChatStatus === 'needs-human'
   const isSupportTyping =
@@ -574,7 +580,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     }
   }, [captchaToken, inputValue, isHumanSupportOpen, isHumanSupportPending, sessionId, widgetKey])
 
-  const handleSend = async (messageOverride?: string) => {
+  const handleSend = async (messageOverride?: string, verifiedToken = captchaToken) => {
     const text = String(messageOverride ?? inputValue).trim()
     if (!text || isSending || isRateLimited || sendLockRef.current) return
     if (supportAllowed && activeChannel === 'support' && !isHumanSupportOpen && !isHumanSupportPending) {
@@ -604,7 +610,6 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           ])
         )
         setInputValue('')
-        window.localStorage.removeItem(draftStorageKey(widgetKey))
 
         const nextEmbedToken = await ensureEmbedToken()
         const response = await fetch('/api/widget/support', {
@@ -613,7 +618,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
             'Content-Type': 'application/json',
             'X-Vintra-Embed-Token': nextEmbedToken,
             'X-Vintra-Fingerprint': fingerprintLight,
-            ...(captchaToken ? { 'X-Vintra-Captcha-Token': captchaToken } : {}),
+            ...(verifiedToken ? { 'X-Vintra-Captcha-Token': verifiedToken } : {}),
           },
           body: JSON.stringify({
             widgetKey,
@@ -630,7 +635,6 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           if (response.status === 429 && data.captchaRequired && data.captchaQuestion && data.captchaToken) {
             setSupportMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
             setInputValue(text)
-            window.localStorage.setItem(draftStorageKey(widgetKey), text)
 
             const answer = window.prompt(`${data.captchaQuestion}\n\nEnter the answer to continue:`)
             if (!answer) {
@@ -645,7 +649,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
               },
               body: JSON.stringify({
                 widgetKey,
-                sessionId: sessionId || '',
+                sessionId: supportSessionId || sessionId || '',
                 fingerprint: fingerprintLight,
                 challengeToken: data.captchaToken,
                 answer,
@@ -661,7 +665,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
             setCaptchaToken(nextCaptchaToken)
             window.sessionStorage.setItem(`vintra-widget-captcha:${widgetKey}`, nextCaptchaToken)
             window.setTimeout(() => {
-              void handleSend(text)
+              void handleSend(text, nextCaptchaToken)
             }, 0)
             return
           }
@@ -669,10 +673,10 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           if (response.status === 429 && data.retryAfterSeconds) {
             setSupportMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
             setInputValue(text)
-            window.localStorage.setItem(draftStorageKey(widgetKey), text)
             setRateLimitUntil(Date.now() + Number(data.retryAfterSeconds) * 1000)
             throw new Error(`You're sending messages too quickly. Try again in ${data.retryAfterSeconds}s.`)
           }
+          if (response.status === 409) setSupportChatStatus(data.status || 'closed')
           throw new Error(data.error || 'Failed to send message')
         }
 
@@ -708,13 +712,14 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
             'Content-Type': 'application/json',
             'X-Vintra-Embed-Token': nextEmbedToken,
             'X-Vintra-Fingerprint': fingerprintLight,
-            ...(captchaToken ? { 'X-Vintra-Captcha-Token': captchaToken } : {}),
+            ...(verifiedToken ? { 'X-Vintra-Captcha-Token': verifiedToken } : {}),
           },
           body: JSON.stringify({
             widgetKey,
             sessionId,
             message: text,
             channel: 'ai',
+            supportSessionId,
             history: messages,
             pageTitle: document.title,
             pageUrl: window.location.href,
@@ -760,7 +765,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
             setMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
             setInputValue(text)
             window.setTimeout(() => {
-              void handleSend(text)
+              void handleSend(text, nextCaptchaToken)
             }, 0)
             return
           }
@@ -778,8 +783,9 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
 
         const hasSupportChat = data.supportRequested || data.humanRequestQueued
         if (hasSupportChat) {
-          setSupportSessionId(nextSessionId)
-          window.localStorage.setItem('vintra-support-session:' + widgetKey, nextSessionId)
+          const resumedId = data.supportSessionId || nextSessionId
+          setSupportSessionId(resumedId)
+          window.localStorage.setItem('vintra-support-session:' + widgetKey, resumedId)
           setActiveChannel('support')
           setSupportChatStatus(data.status || 'needs-human')
         }
@@ -787,18 +793,16 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         if (data.visitorNameRequired) {
           setPendingHumanSupportText(text)
           setHandoffFormOpen(true)
-          setInputValue(text)
-          setError(null)
-        } else {
-          setInputValue('')
-          window.localStorage.removeItem(draftStorageKey(widgetKey))
         }
+        aiDraftRef.current = ''
+        setInputValue(hasSupportChat ? supportDraftRef.current : '')
+        window.localStorage.removeItem(draftStorageKey(widgetKey))
 
         if (hasSupportChat) {
           try {
             const supportEmbedToken = await ensureEmbedToken()
             const supportResponse = await fetch(
-              `/api/widget/support?key=${encodeURIComponent(widgetKey)}&sessionId=${encodeURIComponent(nextSessionId)}`,
+              `/api/widget/support?key=${encodeURIComponent(widgetKey)}&sessionId=${encodeURIComponent(data.supportSessionId || nextSessionId)}`,
               {
                 headers: {
                   'X-Vintra-Embed-Token': supportEmbedToken,
@@ -838,13 +842,12 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
       if (!message.toLowerCase().includes('too quickly')) {
         setError(isHumanSupportOpen || isHumanSupportPending ? 'Support message could not be sent right now.' : 'The assistant could not reply right now.')
       }
-      if (isHumanSupportOpen) {
-        setMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
+      if (isHumanSupportOpen || isHumanSupportPending) {
+        setSupportMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
       } else {
         setMessages((prev) => prev.filter((message) => message.id !== userMessage.id))
       }
       setInputValue((draft) => draft.trim() ? draft : text)
-      window.localStorage.setItem(draftStorageKey(widgetKey), text)
     } finally {
       void updateVisitorTyping(false)
       setIsSending(false)
@@ -852,12 +855,13 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
     }
   }
 
-  const handleSubmitHumanHandoff = async () => {
+  const handleSubmitHumanHandoff = async (verifiedToken = captchaToken) => {
     const name = handoffName.trim()
-    const contactError = validateWidgetContact(resolveWidgetFlow(configResponse?.widgetConfig.settings), { name, email: handoffEmail, phone: handoffPhone })
+    const contactError = validateWidgetContact(flow, { name, email: handoffEmail, phone: handoffPhone })
     if (contactError) { setError(contactError); return }
     if (!name || isSending || isRateLimited || sendLockRef.current) return
-    const requestText = pendingHumanSupportText.trim() || supportCopy.request
+    const requestText = pendingHumanSupportText.trim()
+    if (!requestText) return
 
     sendLockRef.current = true
     setIsSending(true)
@@ -871,15 +875,15 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           'Content-Type': 'application/json',
           'X-Vintra-Embed-Token': nextEmbedToken,
           'X-Vintra-Fingerprint': fingerprintLight,
-          ...(captchaToken ? { 'X-Vintra-Captcha-Token': captchaToken } : {}),
+          ...(verifiedToken ? { 'X-Vintra-Captcha-Token': verifiedToken } : {}),
         },
         body: JSON.stringify({
           widgetKey,
-          sessionId,
+          sessionId: supportSessionId || sessionId,
           requestHumanSupport: true,
           visitorName: name,
-          visitorEmail: handoffEmail.trim(),
-          visitorPhone: handoffPhone.trim(),
+          visitorEmail: flow.showEmail ? handoffEmail.trim() : '',
+          visitorPhone: flow.showPhone ? handoffPhone.trim() : '',
           supportRequestText: requestText,
           countryCode: '',
           pageTitle: document.title,
@@ -903,7 +907,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
             },
             body: JSON.stringify({
               widgetKey,
-              sessionId: sessionId || '',
+              sessionId: supportSessionId || sessionId || '',
               fingerprint: fingerprintLight,
               challengeToken: data.captchaToken,
               answer,
@@ -920,7 +924,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           window.sessionStorage.setItem(`vintra-widget-captcha:${widgetKey}`, nextCaptchaToken)
 
           window.setTimeout(() => {
-            void handleSubmitHumanHandoff()
+            void handleSubmitHumanHandoff(nextCaptchaToken)
           }, 0)
           return
         }
@@ -938,18 +942,19 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         return
       }
       const nextSessionId = String(data.sessionId || sessionId || messageId())
-      setSessionId(nextSessionId)
-      window.localStorage.setItem(sessionStorageKey(widgetKey), nextSessionId)
+      if (!sessionId) {
+        setSessionId(nextSessionId)
+        window.localStorage.setItem(sessionStorageKey(widgetKey), nextSessionId)
+      }
       setSupportChatStatus((String(data.status || 'needs-human') as SupportChatState) || 'needs-human')
       setSupportSessionId(nextSessionId)
       window.localStorage.setItem('vintra-support-session:' + widgetKey, nextSessionId)
       setActiveChannel('support')
       writeStoredVisitorContact(widgetKey, { name, email: handoffEmail.trim(), phone: handoffPhone.trim() })
-      setContactInfoSaved(true)
       setHandoffFormOpen(false)
       setPendingHumanSupportText('')
-      setInputValue('')
-      window.localStorage.removeItem(draftStorageKey(widgetKey))
+      if (activeChannel === 'support') supportDraftRef.current = ''
+      setInputValue(supportDraftRef.current)
 
       if (data.humanRequestQueued) {
         const createdAt = new Date().toISOString()
@@ -973,21 +978,33 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   }
 
   useEffect(() => {
-    if (!sessionId || !configResponse || !resolveWidgetFlow(configResponse.widgetConfig.settings, configResponse.assistantConfig || {}).ticketsEnabled) return
+    if (!isOpen || activeChannel !== 'tasks' || !sessionId || !flow.ticketsEnabled) return
     let cancelled = false
     const load = async () => {
+      if (document.hidden) return
+      const version = ++ticketLoadVersion.current
       try {
         const token = await ensureEmbedToken()
-        const response = await fetch('/api/widget/tasks?key=' + encodeURIComponent(widgetKey) + '&sessionId=' + encodeURIComponent(supportSessionId || sessionId), { headers: { 'X-Vintra-Embed-Token': token } })
+        const response = await fetch('/api/widget/tasks?key=' + encodeURIComponent(widgetKey) + '&sessionId=' + encodeURIComponent(supportSessionId || sessionId), {
+          headers: { 'X-Vintra-Embed-Token': token, 'X-Vintra-Fingerprint': fingerprintLight },
+        })
         const result = await response.json()
-        if (response.ok && !cancelled) setTickets(result.tasks || [])
-      } catch { /* Ticket submission reports actionable failures separately. */ }
+        if (!response.ok || !Array.isArray(result.tasks)) throw new Error()
+        if (!cancelled && version === ticketLoadVersion.current) {
+          setTickets(result.tasks)
+          setError(previous => previous === 'Failed to load tasks' ? null : previous)
+        }
+      } catch {
+        if (!cancelled && version === ticketLoadVersion.current) setError('Failed to load tasks')
+      }
     }
     void load()
-    return () => { cancelled = true }
-  }, [sessionId, widgetKey, configResponse, ticketRefreshNonce, supportSessionId])
+    const timer = window.setInterval(load, 20000)
+    return () => { cancelled = true; window.clearInterval(timer) }
+  }, [activeChannel, isOpen, sessionId, widgetKey, flow.ticketsEnabled, supportSessionId, ticketOpenRequest])
 
-  const handleCreateTicket = async (ticket: { title: string; description: string; visitorName: string; visitorEmail: string; visitorPhone: string }) => {
+  const handleCreateTicket = async (ticket: WidgetTicketSubmission) => {
+    setError(null)
     const ticketSessionId = supportSessionId || sessionId || crypto.randomUUID()
     const token = await ensureEmbedToken()
     const response = await fetch('/api/widget/tasks', {
@@ -996,14 +1013,17 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
       body: JSON.stringify({ ...ticket, widgetKey, sessionId: ticketSessionId }),
     })
     const result = await response.json()
-    if (!response.ok) throw new Error(result.error || 'Unable to create ticket')
-    writeStoredVisitorContact(widgetKey, {
+    if (!response.ok || !result.task?.id) throw new Error(result.error || 'Failed to create task')
+    ticketLoadVersion.current++
+    if (!('taskId' in ticket)) writeStoredVisitorContact(widgetKey, {
       name: ticket.visitorName,
       email: ticket.visitorEmail,
       phone: ticket.visitorPhone,
     })
-    setContactInfoSaved(true)
-    if (!sessionId) setSessionId(ticketSessionId)
+    if (!sessionId) {
+      setSessionId(ticketSessionId)
+      window.localStorage.setItem(sessionStorageKey(widgetKey), ticketSessionId)
+    }
     if (!supportSessionId) { setSupportSessionId(ticketSessionId); window.localStorage.setItem('vintra-support-session:' + widgetKey, ticketSessionId) }
     if (result.task) setTickets(previous => [result.task, ...previous.filter(item => item.id !== result.task.id)])
   }
@@ -1149,14 +1169,13 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           setActiveChannel('support')
           setHandoffFormOpen(true)
         }}
-        supportEnabled={configResponse.assistantConfig?.humanSupportEnabled !== false}
+        supportEnabled={supportAllowed}
+        ticketsEnabled={flow.ticketsEnabled}
         onOpenReview={() => setFeedbackOpen(true)}
-        onOpenSupport={() => setTicketRefreshNonce(value => value + 1)}
         tickets={tickets}
         ticketOpenRequest={ticketOpenRequest}
-        humanSupportRequested={supportChatStatus === 'needs-human' || supportChatStatus === 'open' || supportChatStatus === 'ai-active'}
+        supportUnread={activeChannel !== 'support' && Boolean(latestSupportReply && latestSupportReply !== seenSupportReply)}
         humanSupportStatus={supportChatStatus}
-        visitorContactSaved={contactInfoSaved}
         visitorContact={{ name: handoffName, email: handoffEmail, phone: handoffPhone }}
         onVisitorContactChange={(contact) => {
           setHandoffName(contact.name)
@@ -1190,10 +1209,12 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
         disableInput={feedbackOpen || isRateLimited || (supportAllowed && handoffFormOpen)}
         disableSend={isSending}
         bubbleActivityState={isSending && !(isHumanSupportOpen || isHumanSupportPending) ? 'replying' : 'idle'}
-        bubbleAttentionPending={isSending || isHumanSupportPending || (isHumanSupportOpen && messages[messages.length - 1]?.role === 'user')}
+        bubbleAttentionPending={isSending || isHumanSupportPending || (isHumanSupportOpen && supportMessages[supportMessages.length - 1]?.role === 'user')}
         supportTypingIndicator={isSupportTyping}
         humanHandoffOverlay={{
           open: supportAllowed && handoffFormOpen,
+          message: pendingHumanSupportText,
+          onMessageChange: setPendingHumanSupportText,
           name: handoffName,
           email: handoffEmail,
           phone: handoffPhone,
@@ -1207,11 +1228,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
           onClose: () => {
             setHandoffFormOpen(false)
             setPendingHumanSupportText('')
-            if (!contactInfoSaved) {
-              setHandoffName('')
-              setHandoffEmail('')
-              setHandoffPhone('')
-            }
+            if (activeChannel === 'support') setInputValue(pendingHumanSupportText)
             setError(null)
           },
         }}

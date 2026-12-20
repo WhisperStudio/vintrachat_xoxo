@@ -211,7 +211,7 @@ export function toPublicWidgetConfig(config: ChatWidgetConfig | undefined | null
 
 export function toPublicAssistantConfig(
   config: ChatAssistantConfig | undefined | null
-): Partial<ChatAssistantConfig> | null {
+): (Partial<Omit<ChatAssistantConfig, 'studio'>> & { studio?: { version: 1 } }) | null {
   if (!config) return null
 
   return {
@@ -219,6 +219,7 @@ export function toPublicAssistantConfig(
     startCard: config.startCard,
     enabled: config.enabled,
     humanSupportEnabled: config.humanSupportEnabled,
+    studio: config.studio?.version === 1 ? { version: 1 } : undefined,
     handoffMessage: config.handoffMessage,
     faqSuggestionsEnabled: config.faqSuggestionsEnabled,
     faqSuggestions: Array.isArray(config.faqSuggestions) ? config.faqSuggestions : [],

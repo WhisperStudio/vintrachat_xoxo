@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '../src/lib/widget-flow.mjs';
+import { requestsTicket, requestsReview, getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '../src/lib/widget-flow.mjs';
 import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery } from '../src/lib/widget-mobile.mjs';
 
 test('support off overrides tickets and handoff; old configurations retain their behavior', () => {
@@ -140,7 +140,7 @@ test('chat API queues explicit requests without AI or a recent staff heartbeat a
     'firebase-admin/firestore': { FieldValue },
     '@/lib/firebase-admin': { adminDb: db },
     '@/lib/widget-support-copy.mjs': { supportCopy },
-    '@/lib/widget-flow.mjs': { resolveWidgetFlow, validateWidgetContact },
+    '@/lib/widget-flow.mjs': { resolveWidgetFlow, validateWidgetContact, requestsTicket, requestsReview },
     '@/lib/assistant-answer-policy.mjs': { isHumanSupportRequest },
     '@/lib/widget-request-budget.mjs': { allowWidgetRequest: () => true, boundedWidgetHistory: () => [] },
     '@/lib/widget-security': { getClientIp: () => 'test', countCharacters: s => s.length },
@@ -182,6 +182,11 @@ test('chat API queues explicit requests without AI or a recent staff heartbeat a
   assert.equal((await post({ message: 'Et menneske' })).status, 'open');
   assert.equal((await ref.get()).data().messages.length, 2);
   presence = true;
+  const resumed = await post({ sessionId: 'new-ai', supportSessionId: 'session', message: 'Et menneske' });
+  assert.equal(resumed.sessionId, 'new-ai');
+  assert.equal(resumed.supportSessionId, 'session');
+  assert.equal(resumed.status, 'open');
+  assert.equal((await post({ message: 'Jeg vil sende en forespørsel' })).taskFormRequested, true);
   const direct = await post({ sessionId: 'other', message: 'Jeg vil ha et menneske', visitorName: 'Ada' });
   assert.equal(direct.reply, supportCopy.queued);
   assert.equal(direct.status, 'needs-human');
@@ -343,7 +348,9 @@ test('exported ticket form respects self-service and escapes editable copy', () 
   assert.match(render(), /widget-task-submit/);
   assert.match(render(), /data-contact-field="name"/);
   assert.match(render(), /&lt;script&gt;bad&lt;\/script&gt;/);
-  assert.doesNotMatch(render(), /data-task-field="(?:title|description)"/);
+  assert.match(render(), /data-task-field="title"/);
+  assert.match(render(), /data-task-field="description"[^>]*required/);
+  assert.match(render(), /widget-task-submit" disabled/);
   context.state.supportStatus = 'open';
   assert.match(render(), /widget-task-submit/, 'tickets remain usable while support is active');
   assert.match(render(), /Open conversation/);
@@ -358,11 +365,14 @@ test('exported ticket form respects self-service and escapes editable copy', () 
   assert.match(render(), /<details class="widget-support-details"[^>]*><summary>View details<\/summary>/);
   assert.doesNotMatch(render(), /<details[^>]* open|<script>/);
   assert.match(render(), /&lt;script&gt;private transcript/);
+  assert.match(render(), /New request/);
+  context.state.taskFormOpen = true;
+  assert.match(render(), /widget-task-submit/);
   context.state.expandedTaskIds = ['one'];
   assert.match(render(), /data-task-details="one" open/);
 });
 
-function route(name, settings, assistant = {}, writes = []) {
+function route(name, settings, assistant = {}, writes = [], db) {
   const exports = {};
   const file = new URL(`../src/app/api/widget/${name}/route.ts`, import.meta.url);
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -376,8 +386,9 @@ function route(name, settings, assistant = {}, writes = []) {
       if (name.endsWith('widget-embed-token.server')) return { authorizeWidgetRequest: async () => ({ allowed: true }) };
       if (name.endsWith('widget-rate-limit.server')) return { enforceWidgetRateLimit: async () => ({ allowed: true }) };
       if (name.endsWith('widget-security')) return { getClientIp: () => '127.0.0.1' };
-      if (name === 'firebase-admin/firestore') return { FieldValue: { serverTimestamp: () => 0 } };
+      if (name === 'firebase-admin/firestore') return { FieldValue };
       if (name.endsWith('firebase-admin')) {
+        if (db) return { adminDb: db };
         const ref = path => ({
           collection: name => ({ doc: id => ref(`${path}/${name}/${id || 'task-1'}`) }),
           set: async data => writes.push({ path, data }), update: async () => {},
@@ -390,6 +401,51 @@ function route(name, settings, assistant = {}, writes = []) {
   });
   return exports;
 }
+
+test('the ticket form opens on a request, not ordinary questions or refusals', () => {
+  for (const message of ['Jeg har et problem', 'Hva er status på saken min?', 'Ikke opprett sak', 'Where is my ticket?', 'How do I get started?', 'Review my order']) {
+    assert.equal(requestsTicket(message) || requestsReview(message), false, message);
+  }
+  for (const message of ['Jeg vil sende en forespørsel', 'Opprett en ny sak', 'Kan jeg åpne en sak?', 'create a ticket', 'Open a support ticket']) {
+    assert.equal(requestsTicket(message), true, message);
+  }
+});
+
+test('request retries, follow-ups and staff replies stay in the original visitor thread', async () => {
+  const db = memoryDb();
+  await db.doc('businesses/business').set({});
+  const api = route('tasks', { tasksEnabled: true }, {}, [], db);
+  const headers = { get: () => null };
+  const post = body => api.POST({ headers, json: async () => ({ widgetKey: 'widget', sessionId: 'visitor', ...body }) });
+  const get = sessionId => api.GET({ headers, nextUrl: new URL('https://example.test/?key=widget&sessionId=' + sessionId) });
+  const request = { title: 'Order', visitorName: 'Ada', description: 'Where is my order?', requestId: crypto.randomUUID() };
+  assert.equal((await post({ ...request, description: '   ' })).status, 400);
+  const [first, retry] = await Promise.all([post(request), post(request)]);
+  const taskId = first.body.task.id;
+  assert.equal(retry.body.task.id, taskId);
+  assert.equal((await get('visitor')).body.tasks.length, 1);
+  assert.equal((await get('another')).body.tasks.length, 0);
+  assert.equal((await post({ ...request, sessionId: 'another' })).status, 409);
+  const ref = db.doc('businesses/business/supportTasks/' + taskId);
+  await ref.update({
+    comments: [{ text: 'private note' }],
+    publicReplies: [{ id: 'staff', text: 'Which order?', role: 'support', createdBy: 'private identity' }],
+  });
+  const reply = { taskId, description: 'Number 42', requestId: crypto.randomUUID() };
+  for (const override of [{ sessionId: 'another' }, { widgetKey: 'another' }]) {
+    assert.equal((await post({ ...reply, ...override })).status, 409);
+  }
+  await Promise.all([post(reply), post(reply)]);
+  const result = (await get('visitor')).body.tasks[0];
+  assert.equal(result.replies.length, 2);
+  assert.equal(result.replies[0].text, 'Which order?');
+  assert.equal(result.replies[1].text, reply.description);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  await ref.update({ status: 'done' });
+  assert.equal((await post({ ...reply, requestId: crypto.randomUUID() })).status, 409);
+  assert.equal((await get('visitor')).body.tasks[0].canReply, false);
+  assert.notEqual((await post({ ...request, requestId: crypto.randomUUID() })).body.task.id, taskId);
+});
 
 test('public API blocks disabled reviews, tickets and human support before writing', async () => {
   const request = { headers: { get: () => null }, json: async () => ({ widgetKey: 'widget', sessionId: 'session', title: 'Help', description: 'Question', visitorName: 'Ada', rating: 5, text: 'Thanks' }) };
@@ -427,10 +483,10 @@ test('ticket API enforces required contact fields independently of the client', 
 test('review form requires an explicit request or acceptance of the latest offer', () => {
   const file = new URL('../src/app/api/widget/chat/route.ts', import.meta.url);
   const source = ts.createSourceFile('chat.ts', fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-  const names = ['didUserRequestFeedback', 'didAssistantOfferFeedback', 'isAffirmativeReply'];
+  const names = ['didAssistantOfferFeedback', 'isAffirmativeReply'];
   const functions = source.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text)).map(node => node.getText(source)).join('\n');
   const js = ts.transpileModule(functions, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-  const consent = vm.runInNewContext(js + '\n(message, history) => didUserRequestFeedback(message, ["review", "anmeldelse"]) || (didAssistantOfferFeedback(history) && isAffirmativeReply(message))');
+  const consent = vm.runInNewContext(js + '\n(message, history) => requestsReview(message) || (didAssistantOfferFeedback(history) && isAffirmativeReply(message))', { requestsReview });
   const offer = [{ role: 'assistant', text: 'Vil du gi en anmeldelse?' }];
   assert.equal(consent('Ja takk!', offer), true);
   assert.equal(consent('Nei takk', offer), false);

@@ -412,7 +412,17 @@
   .vintra-widget .widget-starter-cards__hero-copy strong { font-size: 24px; }
 }
 
-.vintra-widget .widget-panel-page--tasks .widget-page-heading { display: grid; gap: 16px; }
+.vintra-widget .widget-panel-page--tasks .widget-page-heading { display: flex; gap: 12px; margin: 0; }
+.vintra-widget .widget-panel-page--tasks .widget-page-heading p { margin-top: 4px; }
+.vintra-widget .widget-page-design .widget-handoff-header h4 { display: flex; align-items: center; font-size: 18px; gap: 4px; }
+.vintra-widget .widget-page-design .widget-handoff-header h4 > .widget-svg-icon { display: inline-flex; margin: 0 6px 0 0; }
+.vintra-widget .chat-widget .chat-header .chat-header-back:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.vintra-widget .chat-widget.open .widget-form-footer:has(.widget-inline-error) { height: auto; min-height: 44px; }
+.vintra-widget .widget-request-reply { padding: 10px 12px; margin: 10px 0; border-radius: 12px; background: var(--chat-bot-bg); color: var(--chat-on-bot); }
+.vintra-widget .widget-task-card .widget-request-reply p { color: inherit; margin: 4px 0 0; }
+.vintra-widget .widget-request-new:disabled { opacity: .55; cursor: default; }
+.vintra-widget .widget-support-details .widget-request-fields { margin-top: 12px; }
+.vintra-widget .widget-support-details .widget-request-fields textarea { min-height: 68px; }
 .vintra-widget .widget-panel-page--tasks .widget-page-heading > .widget-svg-icon,
 .vintra-widget .widget-panel-page--tasks .widget-page-heading > svg { width: 36px; height: 36px; padding: 7px; margin: 0; justify-self: start; border-radius: 12px; background: var(--page-field-bg, var(--chat-bot-bg)); box-sizing: border-box; }
 .vintra-widget .widget-page-design .widget-feedback-field { gap: 7px; font-size: var(--page-fontSize, 13px); font-weight: 500; }
@@ -540,6 +550,73 @@
     font-size: 12px;
     padding: 10px 2px;
   }
+}
+.vintra-widget .widget-request-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--page-spacing, 12px);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.vintra-widget .widget-request-fields :is(input, textarea) {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 11px 13px;
+  font-family: inherit;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.vintra-widget .widget-request-fields textarea { min-height: 84px; resize: vertical; }
+.vintra-widget .widget-request-fields label { min-width: 0; }
+.vintra-widget .widget-request-fields:has(input[type=email]):has(input[type=tel]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vintra-widget .widget-request-fields > :not(label:has(input[type=email], input[type=tel])) { grid-column: 1 / -1; }
+.vintra-widget .widget-handoff-actions .widget-handoff-submit { width: 100%; }
+@media (max-width: 640px) {
+  .vintra-widget .widget-request-fields:has(input[type=email]):has(input[type=tel]) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 641px) {
+  .vintra-widget .chat-widget.open .chat-body:has(.widget-panel-page--tasks, .widget-handoff-card) { padding-block: 12px; }
+  .vintra-widget .widget-panel-page--tasks:has(fieldset) { gap: var(--page-spacing, 12px); }
+  .vintra-widget .widget-panel-page--tasks .widget-request-fields { gap: var(--page-spacing, 9px); }
+  .vintra-widget .widget-panel-page--tasks .widget-request-fields textarea { min-height: 74px; height: 74px; }
+  .vintra-widget .widget-panel-page--tasks .widget-feedback-field { gap: 4px; }
+}
+.vintra-widget .widget-request-fields :is(input, textarea):focus-visible {
+  outline: 2px solid var(--page-accent, var(--chat-primary));
+  outline-offset: 1px;
+}
+.vintra-widget .widget-request-fields :is(input, textarea):user-invalid { border-color: #b93b35; }
+.vintra-widget .widget-request-fields .widget-handoff-field:has(input:required) > span::after { content: " *"; }
+.vintra-widget .widget-request-fields .widget-feedback-actions { display: flex; align-items: center; gap: 12px; }
+.vintra-widget .widget-request-fields .widget-feedback-primary { flex: 1; min-height: 44px; }
+.vintra-widget :is(.widget-request-new, .widget-request-link) {
+  border: 0;
+  border-radius: var(--page-buttonRadius, 14px);
+  padding: 10px 14px;
+  min-height: 42px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--page-accent, var(--chat-primary));
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.vintra-widget .widget-request-link { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.vintra-widget .widget-request-new:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.vintra-widget .widget-task-card__meta { margin-top: 8px; font-variant-numeric: tabular-nums; }
+.vintra-widget .widget-task-badge--done { background: #dff6eb; color: #176446; }
+.vintra-widget .widget-reply-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chat-primary);
 }
 .vintra-widget .widget-support-intro { margin-bottom: 20px; color: var(--chat-text); font-size: 14px; line-height: 1.6; }
 .vintra-widget .widget-support-intro button { min-height: 42px; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--chat-primary); color: var(--chat-on-primary); cursor: pointer; }

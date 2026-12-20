@@ -135,7 +135,7 @@ export async function GET(req: NextRequest) {
     const chatRef = adminDb.collection('businesses').doc(business.id).collection('supportChats').doc(sessionId)
     const snap = await chatRef.get()
 
-    if (!snap.exists) {
+    if (!snap.exists || snap.data()?.widgetKey !== widgetKey) {
       return NextResponse.json(
         {
           sessionId,
@@ -234,6 +234,9 @@ export async function POST(req: NextRequest) {
       const snap = await chatRef.get()
       const data = snap.data() || {}
 
+      if (data.widgetKey !== widgetKey || !['open', 'needs-human'].includes(data.status)) {
+        return NextResponse.json({ status: 'none', messages: [] }, { headers })
+      }
       // A typing update must never undo a concurrent acceptance or staff reply.
       if (snap.exists) {
         await chatRef.update({
@@ -315,14 +318,20 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const chatRef = adminDb.collection('businesses').doc(business.id).collection('supportChats').doc(sessionId)
+    const snap = await chatRef.get()
+    const data = snap.data() || {}
+    if (data.widgetKey !== widgetKey || !['needs-human', 'open'].includes(data.status)) {
+      return NextResponse.json({
+        error: 'This conversation is closed.',
+        status: data.widgetKey === widgetKey ? data.status || 'none' : 'none',
+      }, { status: 409, headers })
+    }
+
     const usage = await reserveUsage(adminDb, business.id, widgetKey, sessionId)
     if ('retry' in usage && usage.retry) return NextResponse.json({ error: 'Chatten er opptatt akkurat nå. Prøv igjen om noen sekunder.', code: 'USAGE_BUSY' }, { status: 503, headers: { ...headers, 'Retry-After': '3' } })
     if (!usage.allowed) return NextResponse.json({ error: 'Dagens grense for chat er nådd. Prøv igjen i morgen.', code: 'PLAN_LIMIT_REACHED' }, { status: 429, headers })
 
-    const chatRef = adminDb.collection('businesses').doc(business.id).collection('supportChats').doc(sessionId)
-    const snap = await chatRef.get()
-
-    const data = snap.data() || {}
     const businessRef = adminDb.collection('businesses').doc(business.id)
     const nextMessageId = clientMessageId || crypto.randomUUID()
     const now = new Date()

@@ -753,7 +753,7 @@ export async function GET(
   }
 
   function draftStorageKey() {
-    return '__vintraWidgetDraft__' + WIDGET_KEY;
+    return '__vintraWidgetDraft__' + WIDGET_KEY + (state && state.activePanel === 'support' ? ':support' : '');
   }
 
   function readStoredDraftValue() {
@@ -930,8 +930,8 @@ export async function GET(
     messages: [],
     aiMessages: [],
     supportMessages: [],
-    channelDrafts: { chats: storedDraftValue, support: '' },
-    supportSessionId: window.localStorage.getItem('vintra-support-session:' + WIDGET_KEY) || storedSessionId,
+    channelDrafts: { chats: storedDraftValue, support: window.localStorage.getItem('__vintraWidgetDraft__' + WIDGET_KEY + ':support') || '' },
+    supportSessionId: window.localStorage.getItem('vintra-support-session:' + WIDGET_KEY) || (storedSupportStatus ? storedSessionId : ''),
     supportStatus: storedSupportStatus,
     supportPolling: false,
     supportSnapshot: '',
@@ -955,6 +955,12 @@ export async function GET(
     tasks: [],
     expandedTaskIds: [],
     tasksLoading: false,
+    taskTitle: '',
+    taskDescription: '',
+    taskRequestId: '',
+    replyDrafts: Object.create(null),
+    taskFormOpen: false,
+    taskLoadVersion: 0,
     taskSubmitting: false,
     taskNotice: '',
     lightboxImageUrl: '',
@@ -1289,15 +1295,20 @@ export async function GET(
     if (state.activePanel === 'chats') state.aiMessages = state.messages;
     state.channelDrafts[state.activePanel] = state.inputValue;
     state.activePanel = channel;
+    if (channel === 'support') state.supportUnread = false;
     state.messages = channel === 'support' ? state.supportMessages : state.aiMessages;
     state.inputValue = state.channelDrafts[channel] || '';
     state.error = '';
   }
 
   function updateSupportMessages(messages) {
+    var previous = state.supportMessages || [];
     state.supportMessages = Array.isArray(messages) ? messages.map(mapMessage) : [];
     if (state.activePanel === 'support') updateMessages(state.supportMessages);
-    else if (state.supportMessages.some(function (message) { return message.role === 'support'; })) state.hasUnreadWhileClosed = true;
+    else if (state.supportMessages.slice(previous.length).some(function (message) { return message.role === 'support'; })) {
+      state.supportUnread = true;
+      state.hasUnreadWhileClosed = true;
+    }
   }
 
   function channelNavigationMarkup() {
@@ -1310,8 +1321,9 @@ export async function GET(
       var caption = channel === 'support' && !iconOnly ? 'Support' : label(channel);
       var icon = channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard';
       return '<button type="button" data-widget-panel="' + channel + '" aria-label="' + caption +
-        '" title="' + label(channel) + '" aria-pressed="' + (state.activePanel === channel) + '"' +
-        (state.sending ? ' disabled' : '') + '>' + renderConfiguredWidgetIconSlot(icon) +
+        '" title="' + label(channel) + '" aria-pressed="' + ((state.awaitingVisitorName ? 'support' : state.activePanel) === channel) + '"' +
+        (state.sending || state.taskSubmitting || state.feedbackSubmitting ? ' disabled' : '') + '>' + renderConfiguredWidgetIconSlot(icon) +
+        (channel === 'support' && state.supportUnread ? '<i class="widget-reply-dot" role="img" aria-label="New reply"></i>' : '') +
         (iconOnly ? '' : '<span class="widget-channel-label">' + caption + '</span>') + '</button>';
     }).join('');
     return '<nav class="widget-channel-nav widget-channel-nav--' + placement + '" aria-label="Conversations">' + (placement === 'menu' ? '<details><summary>' + label(state.activePanel) + '</summary><div>' + buttons + '</div></details>' : buttons) + '</nav>';
@@ -1464,12 +1476,13 @@ export async function GET(
 
   function syncTaskSubmitState() {
     var button = mount.querySelector('.widget-task-submit');
-    if (button) button.disabled = state.taskSubmitting || Boolean(validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone }));
+    if (button) button.disabled = state.taskSubmitting || !state.taskDescription.trim() || Boolean(validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone }));
   }
   function syncHandoffSubmitState() {
     var submitButton = mount.querySelector('.widget-handoff-submit');
     if (!submitButton) return;
-    submitButton.disabled = !String(state.handoffName || '').trim() || Boolean(state.sending);
+    submitButton.disabled = !state.pendingHumanSupportText.trim() || state.sending ||
+      Boolean(validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone }));
   }
 
   function getPosition(config) {
@@ -1557,44 +1570,67 @@ export async function GET(
       ? '<div class="widget-panel-empty">Loading updates...</div>'
       : state.tasks.length
         ? '<div class="widget-task-list">' + state.tasks.map(function (task) {
+            var replies = task.replies || [];
+            var draft = state.replyDrafts && state.replyDrafts[task.id];
+            var canReply = task.canReply && getFlow().allowVisitorCreation;
             return (
               '<article class="widget-task-card">' +
                 '<div class="widget-task-card__top">' +
-                  '<strong>' + escapeHtml(task.title || 'Contact request') + '</strong>' +
+                  '<strong data-original-text>' + escapeHtml(task.title || 'Contact request') + '</strong>' +
                   '<span class="widget-task-badge widget-task-badge--' + escapeHtml(String(task.status || 'open').toLowerCase()) + '">' + escapeHtml(task.status || 'open') + '</span>' +
                 '</div>' +
-                (task.description ? '<details class="widget-support-details" data-task-details="' + escapeHtml(task.id) + '"' + ((state.expandedTaskIds || []).includes(String(task.id)) ? ' open' : '') + '><summary>View details</summary><p>' + escapeHtml(task.description) + '</p></details>' : '') +
+                '<details class="widget-support-details" data-task-details="' + escapeHtml(task.id) + '"' + ((state.expandedTaskIds || []).includes(String(task.id)) ? ' open' : '') +
+                  '><summary>View details' + (replies.length ? '<span> (' + replies.length + ')</span>' : '') + '</summary><p data-original-text>' + escapeHtml(task.description) + '</p>' +
+                  replies.map(function (reply) {
+                    return '<div class="widget-request-reply"><strong>' + (reply.role === 'visitor' ? 'You' : 'Support') + '</strong><p data-original-text>' + escapeHtml(reply.text) + '</p></div>';
+                  }).join('') +
+                  (canReply ? '<div class="widget-request-fields"><textarea rows="2" maxlength="5000" aria-label="Reply" placeholder="Write a reply..." data-task-reply="' +
+                    escapeHtml(task.id) + '"' + (state.taskSubmitting ? ' disabled' : '') + '>' + escapeHtml(draft && draft.text || '') + '</textarea>' +
+                    '<button type="button" class="widget-request-new widget-task-reply" data-reply-id="' + escapeHtml(task.id) + '"' +
+                    (state.taskSubmitting || !draft || !draft.text.trim() ? ' disabled' : '') + '>Reply</button></div>' : '') + '</details>' +
                 '<div class="widget-task-card__meta">' +
-                  '<span>' + escapeHtml(task.categoryName || 'General') + '</span>' +
-                  '<span>' + escapeHtml(formatTime(task.createdAt)) + '</span>' +
+                  '<span>#' + escapeHtml(String(task.id).slice(-8).toUpperCase()) + '</span>' +
+                  '<span>' + escapeHtml(task.createdAt ? new Date(task.createdAt).toLocaleDateString(state.uiLanguage === 'no' ? 'nb-NO' : state.uiLanguage) : '') + '</span>' +
                 '</div>' +
               '</article>'
             );
           }).join('') + '</div>'
-        : (getFlow().allowVisitorCreation || state.supportStatus ? '' : '<div class="widget-panel-empty">Updates from the team will appear here.</div>');
-    var supportConversationMarkup = state.supportStatus && state.supportStatus !== 'closed'
-      ? '<article class="widget-task-card"><div class="widget-task-card__top"><strong>Human support</strong><span class="widget-task-badge">' +
-        escapeHtml(state.supportStatus === 'open' ? 'Connected' : state.supportStatus === 'ai-active' ? 'AI assistant active' : 'Waiting for support') +
-        '</span></div><p>Replies from the team arrive in this conversation.</p><button type="button" class="widget-feedback-secondary" data-widget-panel="support">Open conversation</button></article>'
+        : (getFlow().allowVisitorCreation ? '' : '<div class="widget-panel-empty">Updates from the team will appear here.</div>');
+    var supportConversationMarkup = ['needs-human', 'open'].includes(state.supportStatus)
+      ? '<button type="button" class="widget-request-link" data-widget-panel="support">Open conversation</button>'
       : '';
-    var contactMarkup = getFlow().allowVisitorCreation && !state.tasks.length && !state.ticketSubmitted
-      ? (state.contactSaved
-            ? '<p class="widget-panel-empty">Using your saved contact details.</p>'
-            : '<label class="widget-feedback-field"><span>' + escapeHtml(pageCopy('contactForm', 'nameLabel', 'Name')) + '</span><input class="widget-ticket-contact" data-contact-field="name" autocomplete="name" value="' + escapeHtml(state.handoffName) + '" /></label>' +
-              (getFlow().showEmail ? '<label class="widget-feedback-field"><span>' + escapeHtml(pageCopy('contactForm', 'emailLabel', 'Email')) + '</span><input type="email" class="widget-ticket-contact" data-contact-field="email" autocomplete="email" value="' + escapeHtml(state.handoffEmail) + '" /></label>' : '') +
-              (getFlow().showPhone ? '<label class="widget-feedback-field"><span>' + escapeHtml(pageCopy('contactForm', 'phoneLabel', 'Phone')) + '</span><input type="tel" class="widget-ticket-contact" data-contact-field="phone" autocomplete="tel" value="' + escapeHtml(state.handoffPhone) + '" /></label>' : '')) +
-          '<div class="widget-feedback-actions">' +
-            '<button type="button" class="widget-feedback-primary widget-task-submit" ' + ((state.taskSubmitting || validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone })) ? 'disabled' : '') + '>' + (state.taskSubmitting ? 'Submitting...' : escapeHtml(pageCopy('ticket', 'submitLabel', 'Send to team'))) + '</button>' +
-          '</div>'
-      : '';
-
+    var showForm = state.taskFormOpen || (!state.tasks.length && !state.ticketSubmitted);
+    var contactMarkup = '';
+    if (getFlow().allowVisitorCreation && showForm) {
+      var flow = getFlow();
+      var disabled = state.taskSubmitting || !String(state.taskDescription || '').trim() ||
+        validateContact(flow, { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone });
+      function contactField(key, type, label, required) {
+        var value = key === 'name' ? state.handoffName : key === 'email' ? state.handoffEmail : state.handoffPhone;
+        return '<label class="widget-feedback-field"><span>' + escapeHtml(pageCopy('contactForm', key + 'Label', label)) +
+          (required ? '<b aria-hidden="true"> *</b>' : '') + '</span><input class="widget-ticket-contact" data-contact-field="' + key +
+          '" type="' + type + '" autocomplete="' + (key === 'name' ? 'name' : type) + '" maxlength="120" value="' +
+          escapeHtml(value) + '"' + (required ? ' required' : '') + ' /></label>';
+      }
+      contactMarkup = '<fieldset class="widget-request-fields"' + (state.taskSubmitting ? ' disabled' : '') + '>' +
+        '<label class="widget-feedback-field"><span>Subject (optional)</span><input data-task-field="title" maxlength="150" value="' + escapeHtml(state.taskTitle) + '" /></label>' +
+        '<label class="widget-feedback-field"><span>Your message<b aria-hidden="true"> *</b></span><textarea data-task-field="description" rows="4" required maxlength="5000" placeholder="How can we help you?">' + escapeHtml(state.taskDescription) + '</textarea></label>' +
+        contactField('name', 'text', 'Name', true) +
+        (flow.showEmail ? contactField('email', 'email', 'Email', flow.requireEmail) : '') +
+        (flow.showPhone ? contactField('phone', 'tel', 'Phone', flow.requirePhone) : '') +
+        '<div class="widget-feedback-actions">' +
+          (state.tasks.length ? '<button type="button" class="widget-request-link widget-request-cancel">Cancel</button>' : '') +
+          '<button type="button" class="widget-feedback-primary widget-task-submit" ' + (disabled ? 'disabled' : '') + '>' +
+          (state.taskSubmitting ? 'Sending...' : escapeHtml(pageCopy('ticket', 'submitLabel', 'Send request'))) + '</button>' +
+        '</div></fieldset>';
+    } else if (getFlow().allowVisitorCreation) {
+      contactMarkup = '<button type="button" class="widget-request-new">New request</button>';
+    }
     return (
       '<div class="widget-panel-page widget-panel-page--tasks widget-page-design ticket-layout-' + getFlow().ticketLayout + '" style="' + escapeHtml(pageStyle('ticket')) + '">' +
           ('<div class="widget-page-heading">' + pageIcon('ticket', 'FiLifeBuoy') + '<div><h4>' + escapeHtml(getFlow().ticketTitle) + '</h4><p>' + escapeHtml(getFlow().ticketDescription) + '</p></div></div>') +
-          contactMarkup +
-          (state.taskNotice ? '<div class="widget-panel-inline-note">' + escapeHtml(state.taskNotice) + '</div>' : '') +
-          supportConversationMarkup +
-          tasksMarkup +
+          (state.taskNotice ? '<div role="status" class="widget-panel-inline-note">' + escapeHtml(state.taskNotice) + '</div>' : '') +
+          contactMarkup + tasksMarkup + supportConversationMarkup +
       '</div>'
     );
   }
@@ -1663,7 +1699,7 @@ export async function GET(
           ((bodyStyle.showTimestamps || (bodyStyle.showReadReceipts && msg.role === 'user')) ? (
             '<div class="message-meta">' +
               (bodyStyle.showTimestamps ? '<span class="message-time">' + escapeHtml(formatTime(msg.createdAt)) + '</span>' : '') +
-              (bodyStyle.showReadReceipts && msg.role === 'user' ? '<span class="message-read">Read</span>' : '') +
+              (bodyStyle.showReadReceipts && msg.role === 'user' && !state.sending ? '<span class="message-read">Sent</span>' : '') +
             '</div>'
           ) : '') +
           (messageIconMarkup ? '<span class="message-role-icon">' + messageIconMarkup + '</span>' : '') +
@@ -1861,11 +1897,9 @@ export async function GET(
   function getHandoffOverlayMarkup() {
     if (!state.awaitingVisitorName) return '';
 
-    var contactMarkup = state.contactSaved && !validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone })
-      ? '<p class="widget-panel-empty">Using your saved contact details.</p>'
-      : '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'nameLabel', 'Name')) + '</span><input type="text" class="widget-handoff-input" data-handoff-field="name" value="' + escapeHtml(state.handoffName) + '" placeholder="Your name" autocomplete="name" /></label>' +
-        (getFlow().showEmail ? '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'emailLabel', 'Email')) + '</span><input type="email" class="widget-handoff-input" data-handoff-field="email" value="' + escapeHtml(state.handoffEmail) + '" placeholder="you@example.com" autocomplete="email" /></label>' : '') +
-        (getFlow().showPhone ? '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'phoneLabel', 'Phone')) + '</span><input type="tel" class="widget-handoff-input" data-handoff-field="phone" value="' + escapeHtml(state.handoffPhone) + '" placeholder="+47 123 45 678" autocomplete="tel" /></label>' : '');
+    var contactMarkup = '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'nameLabel', 'Name')) + '</span><input maxlength="120" type="text" class="widget-handoff-input" data-handoff-field="name" required value="' + escapeHtml(state.handoffName) + '" placeholder="Your name" autocomplete="name" /></label>' +
+        (getFlow().showEmail ? '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'emailLabel', 'Email')) + '</span><input maxlength="120" type="email" class="widget-handoff-input" data-handoff-field="email" ' + (getFlow().requireEmail ? 'required' : '') + ' value="' + escapeHtml(state.handoffEmail) + '" placeholder="you@example.com" autocomplete="email" /></label>' : '') +
+        (getFlow().showPhone ? '<label class="widget-handoff-field"><span>' + escapeHtml(pageCopy('contactForm', 'phoneLabel', 'Phone')) + '</span><input maxlength="120" type="tel" class="widget-handoff-input" data-handoff-field="phone" ' + (getFlow().requirePhone ? 'required' : '') + ' value="' + escapeHtml(state.handoffPhone) + '" placeholder="+47 123 45 678" autocomplete="tel" /></label>' : '');
 
     return (
       '<div class="widget-handoff-overlay widget-page-design" style="' + escapeHtml(pageStyle('contactForm')) + '" role="region" aria-label="Human support request">' +
@@ -1876,9 +1910,11 @@ export async function GET(
               '<p>' + escapeHtml(getFlow().contactDescription) + '</p>' +
             '</div>' +
           '</div>' +
-          '<div class="widget-handoff-grid">' + contactMarkup + '</div>' +
+          '<fieldset class="widget-handoff-grid widget-request-fields"' + (state.sending ? ' disabled' : '') + '>' +
+            '<label class="widget-feedback-field"><span>Your message<b aria-hidden="true"> *</b></span><textarea data-handoff-field="message" class="widget-handoff-input" rows="3" maxlength="300" required>' + escapeHtml(state.pendingHumanSupportText) + '</textarea></label>' +
+            contactMarkup + '</fieldset>' +
           '<div class="widget-handoff-actions">' +
-            '<button type="button" class="widget-handoff-submit" ' + ((!String(state.handoffName || '').trim() || state.sending) ? 'disabled' : '') + '>' + escapeHtml(pageCopy('contactForm', 'submitLabel', 'Send request')) + '</button>' +
+            '<button type="button" class="widget-handoff-submit" ' + ((!state.pendingHumanSupportText.trim() || state.sending || validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone })) ? 'disabled' : '') + '>' + escapeHtml(pageCopy('contactForm', 'submitLabel', 'Start conversation')) + '</button>' +
           '</div>' +
         '</div>' +
       '</div>'
@@ -1911,7 +1947,7 @@ export async function GET(
     if (document.hidden || (!state.open && Date.now() - lastSupportPollAt < 15000)) return;
     lastSupportPollAt = Date.now();
     if (!getFlow().supportEnabled) return;
-    if (!state.sessionId) return;
+    if (!state.sessionId && !state.supportSessionId) return;
     var session = state.supportSessionId || state.sessionId;
     supportPollInFlight = true;
     try {
@@ -1919,7 +1955,7 @@ export async function GET(
         ORIGIN + '/api/widget/support?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(session),
         { mode: 'cors' }
       );
-      if (state.sending || session !== (state.supportSessionId || state.sessionId)) return;
+      if (state.sending || !getFlow().supportEnabled || session !== (state.supportSessionId || state.sessionId)) return;
 
       if (response.status === 404) {
         stopSupportPolling();
@@ -2028,83 +2064,75 @@ export async function GET(
   }
 
   async function loadTasks() {
-    if (!state.sessionId || !isTasksTabEnabled()) return;
-
-    state.tasksLoading = true;
+    var session = state.supportSessionId || state.sessionId;
+    if (!session || document.hidden || !isTasksTabEnabled() || state.taskSubmitting) return;
+    var version = ++state.taskLoadVersion;
+    state.tasksLoading = !state.tasks.length && !state.taskFormOpen;
     render();
-
     try {
-      var response = await fetch(
-        ORIGIN + '/api/widget/tasks?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(state.supportSessionId || state.sessionId),
-        {
-          mode: 'cors',
-          headers: widgetHeaders()
-        }
+      var response = await fetchWithEmbedToken(
+        ORIGIN + '/api/widget/tasks?key=' + encodeURIComponent(WIDGET_KEY) + '&sessionId=' + encodeURIComponent(session),
+        { mode: 'cors' }
       );
       var json = await response.json();
-      if (!response.ok) {
-        throw new Error(json && json.error ? json.error : 'Failed to load tasks');
-      }
-
-      state.tasks = Array.isArray(json.tasks) ? json.tasks : [];
-    } catch (error) {
-      state.taskNotice = error instanceof Error ? error.message : 'Failed to load tasks';
+      if (!response.ok || !Array.isArray(json.tasks)) throw new Error('Failed to load tasks');
+      if (version !== state.taskLoadVersion) return;
+      if (state.tasks.length && !json.tasks.length) state.ticketSubmitted = false;
+      state.tasks = json.tasks;
+      if (state.taskNotice === 'Failed to load tasks') state.taskNotice = '';
+    } catch {
+      if (version === state.taskLoadVersion) state.taskNotice = 'Failed to load tasks';
     } finally {
-      state.tasksLoading = false;
-      render();
+      if (version === state.taskLoadVersion) { state.tasksLoading = false; render(); }
     }
   }
 
-  async function submitTask() {
-    if (!state.sessionId) { state.sessionId = crypto.randomUUID(); writeStoredSessionId(state.sessionId); }
-    if (!getFlow().allowVisitorCreation) return;
+  async function submitTask(taskId) {
+    var draft = taskId && state.replyDrafts[taskId];
+    var description = (draft ? draft.text : state.taskDescription).trim();
+    if (!getFlow().allowVisitorCreation || state.taskSubmitting || !description) return;
     var contactError = validateContact(getFlow(), { name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone });
-    if (contactError) { state.taskNotice = contactError; render(); return; }
-    if (!state.sessionId || state.taskSubmitting || state.ticketSubmitted || state.tasks.length) return;
-    var transcript = state.messages.map(function (message) {
-      return (message.role === 'user' ? 'Visitor: ' : message.role === 'support' ? 'Support: ' : 'Assistant: ') + String(message.text || '');
-    }).join('\\n');
-    var currentDraft = String(state.inputValue || '').trim();
-    if (currentDraft) transcript += (transcript ? '\\n' : '') + 'Visitor: ' + currentDraft;
-    var latestVisitorMessage = state.messages.slice().reverse().find(function (message) { return message.role === 'user'; });
-    var ticketTitle = String(latestVisitorMessage && latestVisitorMessage.text || currentDraft || 'Contact request').slice(0, 100);
-    var ticketDescription = String(transcript || 'The visitor asked to be contacted.').slice(-5000);
-
-    if (!state.supportSessionId) { state.supportSessionId = state.sessionId; window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId); }
+    if (!taskId && contactError) { state.taskNotice = contactError; render(); return; }
+    if (!state.sessionId) { state.sessionId = crypto.randomUUID(); writeStoredSessionId(state.sessionId); }
+    if (!state.supportSessionId) {
+      state.supportSessionId = state.sessionId;
+      window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
+    }
+    var contact = { name: state.handoffName.trim(), email: getFlow().showEmail ? state.handoffEmail.trim() : '', phone: getFlow().showPhone ? state.handoffPhone.trim() : '' };
+    if (!taskId) state.taskRequestId = state.taskRequestId || crypto.randomUUID();
+    state.taskLoadVersion++;
+    state.tasksLoading = false;
     state.taskSubmitting = true;
     state.taskNotice = '';
     render();
-
     try {
-      var response = await fetch(ORIGIN + '/api/widget/tasks', {
-        method: 'POST',
-        headers: widgetHeaders(),
-        mode: 'cors',
+      var response = await fetchWithEmbedToken(ORIGIN + '/api/widget/tasks', {
+        method: 'POST', mode: 'cors',
         body: JSON.stringify({
-          widgetKey: WIDGET_KEY,
-          sessionId: state.supportSessionId || state.sessionId,
-          title: ticketTitle,
-          description: ticketDescription,
-          visitorName: state.handoffName || '',
-          visitorEmail: getFlow().showEmail ? state.handoffEmail : '',
-          visitorPhone: getFlow().showPhone ? state.handoffPhone : ''
+          widgetKey: WIDGET_KEY, sessionId: state.supportSessionId, description: description,
+          ...(taskId ? { taskId: taskId, requestId: draft.id } : {
+            requestId: state.taskRequestId, title: state.taskTitle.trim() || description.split('\\n')[0].slice(0, 100),
+            visitorName: contact.name, visitorEmail: contact.email, visitorPhone: contact.phone
+          })
         })
       });
       var json = await response.json();
-
-      if (!response.ok) {
-        throw new Error(json && json.error ? json.error : 'Failed to create task');
+      if (!response.ok || !json.task || !json.task.id) throw new Error(json.error || 'Failed to create task');
+      state.tasks = [json.task].concat(state.tasks.filter(function (task) { return task.id !== json.task.id; }));
+      if (taskId) {
+        delete state.replyDrafts[taskId];
+        return;
       }
-
-      if (json.task) {
-        state.tasks = [json.task].concat(state.tasks || []);
-        writeStoredContactValue({ name: state.handoffName, email: state.handoffEmail, phone: state.handoffPhone });
-        state.contactSaved = true;
-      }
+      writeStoredContactValue(contact);
+      state.contactSaved = true;
+      state.taskTitle = state.taskDescription = state.taskRequestId = '';
+      state.taskFormOpen = false;
       state.ticketSubmitted = true;
-      state.taskNotice = 'Message sent to the team.';
+      state.taskNotice = 'Ticket submitted.';
+      mount.querySelector('.chat-body')?.scrollTo({ top: 0 });
     } catch (error) {
-      state.taskNotice = error instanceof Error ? error.message : 'Failed to create task';
+      state.taskNotice = error instanceof TypeError ? 'Failed to create task' : error.message;
+      mount.querySelector('.chat-body')?.scrollTo({ top: 0 });
     } finally {
       state.taskSubmitting = false;
       render();
@@ -2147,7 +2175,8 @@ export async function GET(
     var name = String(state.handoffName || '').trim();
     var email = getFlow().showEmail ? String(state.handoffEmail || '').trim() : '';
     var phone = getFlow().showPhone ? String(state.handoffPhone || '').trim() : '';
-    var pendingText = String(state.pendingHumanSupportText || '').trim() || uiText(supportCopy.request);
+    var pendingText = String(state.pendingHumanSupportText || '').trim();
+    if (!pendingText) return;
 
     if (!getFlow().supportEnabled) return;
     var contactError = validateContact(getFlow(), { name: name, email: email, phone: phone });
@@ -2164,7 +2193,7 @@ export async function GET(
         mode: 'cors',
         body: JSON.stringify({
           widgetKey: WIDGET_KEY,
-          sessionId: state.sessionId || undefined,
+          sessionId: state.supportSessionId || state.sessionId || undefined,
           requestHumanSupport: true,
           visitorName: name,
           visitorEmail: email,
@@ -2203,7 +2232,7 @@ export async function GET(
       if (!humanSupportJson.supportRequested && !humanSupportJson.humanRequestQueued) {
         throw new Error(humanSupportJson.reply || 'Failed to process chat');
       }
-      state.sessionId = humanSupportJson.sessionId || state.sessionId;
+      state.sessionId = state.sessionId || humanSupportJson.sessionId;
       writeStoredSessionId(state.sessionId);
       state.countryCode = String(humanSupportJson.countryCode || state.countryCode || '').toUpperCase();
       state.awaitingVisitorName = false;
@@ -2218,7 +2247,7 @@ export async function GET(
       state.starterCardPageIndex = 0;
       state.supportTypingAt = '';
       setSupportStatus(humanSupportJson.status || 'needs-human');
-      state.supportSessionId = state.sessionId;
+      state.supportSessionId = humanSupportJson.sessionId || state.supportSessionId || state.sessionId;
       window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
 
       if (humanSupportJson.humanRequestQueued) {
@@ -2312,7 +2341,7 @@ export async function GET(
       mode: 'cors',
       body: JSON.stringify({
         widgetKey: WIDGET_KEY,
-        sessionId: state.sessionId || '',
+        sessionId: (state.awaitingVisitorName || state.activePanel === 'support' ? state.supportSessionId : '') || state.sessionId || '',
         fingerprint: FINGERPRINT_LIGHT,
         challengeToken: challengeToken,
         answer: answer
@@ -2390,7 +2419,7 @@ export async function GET(
     var node;
     while ((node = walker.nextNode())) {
       var parent = node.parentElement;
-      if (!parent || parent.closest('textarea, input, select, .message, script, style')) continue;
+      if (!parent || parent.closest('textarea, input, select, .message, [data-original-text], script, style')) continue;
       var current = node.textContent.trim();
       var original = node.__vintraSource && current === node.__vintraTranslated ? node.__vintraSource : current;
       node.__vintraSource = original;
@@ -2405,10 +2434,14 @@ export async function GET(
     });
   }
   function closeActiveForm() {
+    if (state.sending || state.feedbackSubmitting || state.taskSubmitting) return;
     if (state.awaitingVisitorName) {
         state.awaitingVisitorName = false;
         state.handoffFormOpen = false;
-        state.sending = false;
+        if (state.activePanel === 'support' && !state.feedbackOpen) {
+          state.inputValue = state.pendingHumanSupportText;
+          writeStoredDraftValue(state.inputValue);
+        }
         state.error = '';
         writeStoredHandoffValue({
           open: false,
@@ -2619,8 +2652,14 @@ export async function GET(
       }
       if (button.classList.contains('widget-start-support')) { openSupportForm(state.inputValue.trim()); return; }
       if (button.hasAttribute('data-widget-panel')) {
-        if (state.awaitingVisitorName || state.feedbackOpen) { closeActiveForm(); return; }
+        if (state.sending || state.taskSubmitting || state.feedbackSubmitting) return;
+        if (state.activePanel === 'support' && state.inputValue && !state.awaitingVisitorName) void updateVisitorTyping(false);
+        if (state.awaitingVisitorName || state.feedbackOpen) {
+          closeActiveForm();
+          if (button.classList.contains('chat-header-back')) return;
+        }
         var nextPanel = String(button.getAttribute('data-widget-panel') || 'chats');
+        if (nextPanel === 'chats' && state.assistantEnabled === false) nextPanel = 'support';
         switchChannel(nextPanel);
         render();
         if (nextPanel === 'tasks') {
@@ -2646,6 +2685,18 @@ export async function GET(
 
       if (button.classList.contains('widget-feedback-primary') && !button.classList.contains('widget-task-submit')) {
         submitFeedback();
+        return;
+      }
+
+      if (button.classList.contains('widget-task-reply')) {
+        void submitTask(button.getAttribute('data-reply-id'));
+        return;
+      }
+      if (button.classList.contains('widget-request-new') || button.classList.contains('widget-request-cancel')) {
+        state.taskFormOpen = button.classList.contains('widget-request-new');
+        state.taskNotice = '';
+        render();
+        if (state.taskFormOpen) mount.querySelector('[data-task-field="title"]')?.focus();
         return;
       }
 
@@ -2694,7 +2745,23 @@ export async function GET(
         return;
       }
 
+      if (target.hasAttribute('data-task-reply')) {
+        var taskId = target.getAttribute('data-task-reply');
+        state.replyDrafts[taskId] = { id: crypto.randomUUID(), text: target.value };
+        target.nextElementSibling.disabled = state.taskSubmitting || !target.value.trim();
+        return;
+      }
+      if (target.hasAttribute('data-task-field')) {
+        if (target.getAttribute('data-task-field') === 'title') state.taskTitle = target.value;
+        else state.taskDescription = target.value;
+        state.taskRequestId = '';
+        state.taskFormOpen = true;
+        syncTaskSubmitState();
+        return;
+      }
       if (target.classList && target.classList.contains('widget-ticket-contact')) {
+        state.taskFormOpen = true;
+        state.taskRequestId = '';
         var contactField = target.getAttribute('data-contact-field');
         if (contactField === 'name') state.handoffName = target.value;
         if (contactField === 'email') state.handoffEmail = target.value;
@@ -2704,12 +2771,14 @@ export async function GET(
       }
       if (target.classList && target.classList.contains('widget-handoff-input')) {
         var field = String(target.getAttribute('data-handoff-field') || '').trim();
-        var nextFieldValue = truncateTextByCharacters(String(target.value || ''), 120);
+        var nextFieldValue = truncateTextByCharacters(String(target.value || ''), field === 'message' ? 300 : 120);
         if (target.value !== nextFieldValue) {
           target.value = nextFieldValue;
         }
 
-        if (field === 'name') {
+        if (field === 'message') {
+          state.pendingHumanSupportText = nextFieldValue;
+        } else if (field === 'name') {
           state.handoffName = nextFieldValue;
         } else if (field === 'email') {
           state.handoffEmail = nextFieldValue;
@@ -2732,7 +2801,8 @@ export async function GET(
 
     mount.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && state.languageMenuOpen) { event.preventDefault(); event.stopPropagation(); state.languageMenuOpen = false; var picker = mount.querySelector('.widget-language-picker'); if (picker) picker.open = false; mount.querySelector('.widget-language-trigger')?.focus(); return; }
-      if (event.key !== 'Escape' || !state.open || state.awaitingVisitorName || state.feedbackOpen) return;
+      if (event.key !== 'Escape' || !state.open) return;
+      if (state.awaitingVisitorName || state.feedbackOpen) { closeActiveForm(); return; }
       if (!state.config || !state.config.headerStyle || !state.config.headerStyle.showCloseButton) return;
       state.open = false;
       state.composerFocused = false;
@@ -2822,6 +2892,8 @@ export async function GET(
       var supportIntro = state.supportStatus === 'open' ? 'Connected to the team'
         : state.supportStatus === 'needs-human'
           ? (state.assistantEnabled ? 'Waiting for a reply. You can keep using AI chat.' : 'Waiting for support')
+          : state.supportStatus === 'closed' ? 'This conversation is closed.'
+          : state.supportStatus === 'ai-active' ? 'The chat has been returned to the AI assistant.'
           : 'Start a conversation with the team.';
       panelMarkup = '<div class="widget-support-intro"><strong>Human support</strong><p role="status">' +
         escapeHtml(supportIntro) + '</p>' + (hasResumableSupportStatus(state.supportStatus) ? '' :
@@ -2859,8 +2931,8 @@ export async function GET(
               '</div>' +
             '</div>' +
             '<div class="chat-header-actions">' + languageSelectorMarkup() +
-              (state.activePanel === 'chats' ? '<button type="button" class="widget-reset-chat" aria-label="New AI conversation" title="New AI conversation"' + (state.sending ? ' disabled' : '') + '>&#8635;</button>' : '') +
-              (state.activePanel === 'chats' && getFlow().reviewHeaderButton ? '<button type="button" class="widget-review-open" aria-label="Leave a review" title="Leave a review">&#9734;</button>' : '') +
+              (state.activePanel === 'chats' && !state.awaitingVisitorName && !state.feedbackOpen ? '<button type="button" class="widget-reset-chat" aria-label="New AI conversation" title="New AI conversation"' + (state.sending ? ' disabled' : '') + '>&#8635;</button>' : '') +
+              (state.activePanel === 'chats' && !state.awaitingVisitorName && !state.feedbackOpen && getFlow().reviewHeaderButton ? '<button type="button" class="widget-review-open" aria-label="Leave a review" title="Leave a review">&#9734;</button>' : '') +
               (state.open ? '<button type="button" class="close-btn' + (headerStyle.showCloseButton ? '' : ' widget-mobile-close-only') + '" aria-label="Close chat">' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('closeIcon', 'FiX')) || '<span class="widget-svg-icon widget-svg-icon--text" aria-hidden="true">×</span>') + '</button>' : '') +
             '</div>' +
           '</div>' +
@@ -2880,11 +2952,11 @@ export async function GET(
             ]) + '">' +
               '<div class="chat-footer-row">' +
               '<label class="widget-composer-field"><textarea rows="1" enterkeyhint="send" aria-label="Your message" ' +
-                  (state.feedbackOpen ? 'disabled ' : '') +
-                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : 'Write a message...') + '">' +
+                  ((state.feedbackOpen || state.sending) ? 'readonly ' : '') +
+                  'placeholder="' + escapeHtml(footerStyle.showPlaceholder === false ? '' : state.activePanel === 'support' ? 'Write a message for human support...' : 'Write a message...') + '">' +
                   escapeHtml(truncateTextByCharacters(String(state.inputValue || ''), MAX_WIDGET_MESSAGE_CHARS)) +
                 '</textarea></label>' +
-                (footerStyle.showSendButton === false ? '' : '<button type="button" class="send-btn" aria-label="Send message" ' + ((state.sending || state.feedbackOpen) ? 'disabled' : '') + '>' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('sendIcon', 'FiSend')) || renderIconSlot(icons.send)) + '</button>') +
+                (footerStyle.showSendButton === false ? '' : '<button type="button" class="send-btn" aria-label="Send message" ' + ((state.sending || state.feedbackOpen || !state.inputValue.trim()) ? 'disabled' : '') + '>' + (renderConfiguredWidgetIconSlot(getInterfaceIcon('sendIcon', 'FiSend')) || renderIconSlot(icons.send)) + '</button>') +
               '</div>' + translationNoticeMarkup() +
             '</div>'
           )) +
@@ -3017,7 +3089,7 @@ export async function GET(
         state.hasUnreadWhileClosed = false;
       }
 
-      if (state.sessionId && hasResumableSupportStatus(state.supportStatus)) {
+      if (state.sessionId && state.supportSessionId && getFlow().supportEnabled) {
         startSupportPolling();
         void syncSupportChat();
       }
@@ -3025,6 +3097,11 @@ export async function GET(
       refreshFaqSuggestions();
 
       render();
+      if (isTasksTabEnabled()) {
+        window.setInterval(function () {
+          if (state.open && !document.hidden && state.activePanel === 'tasks' && state.tasks.length && !state.taskSubmitting) void loadTasks();
+        }, 20000);
+      }
       if (state.sessionId && isTasksTabEnabled()) {
         void loadTasks();
       }
@@ -3039,7 +3116,7 @@ export async function GET(
 
   async function sendMessage() {
     var text = String(state.inputValue || '').trim();
-    if (!text || state.sending) return;
+    if (!text || state.sending || state.activePanel === 'tasks') return;
 
     if (countCharacters(text) > MAX_WIDGET_MESSAGE_CHARS) {
       state.error = 'Message is too long. Max ' + MAX_WIDGET_MESSAGE_CHARS + ' characters.';
@@ -3058,6 +3135,11 @@ export async function GET(
       return;
     }
 
+    if (!state.sessionId) {
+      state.sessionId = crypto.randomUUID();
+      writeStoredSessionId(state.sessionId);
+    }
+    var delivered = false;
     var inHumanSupportMode = state.activePanel === 'support' && (state.supportStatus === 'open' || state.supportStatus === 'needs-human');
     if (state.activePanel === 'support' && !inHumanSupportMode) { openSupportForm(text); return; }
     var userMessageId = 'user-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
@@ -3095,6 +3177,7 @@ export async function GET(
                 message: text,
                 countryCode: state.countryCode || undefined,
                 channel: 'ai',
+                supportSessionId: state.supportSessionId || undefined,
                 history: state.aiMessages.slice(0, -1).map(function (msg) {
                   return {
                     id: msg.id,
@@ -3110,8 +3193,11 @@ export async function GET(
       });
 
       var json = await response.json();
-
       if (!response.ok) {
+        if (response.status === 409 && inHumanSupportMode) {
+          setSupportStatus(json.status || 'closed');
+          stopSupportPolling();
+        }
         if (response.status === 429 && json && json.captchaRequired && json.captchaQuestion && json.captchaToken) {
           try {
             var supportSolved = await solveCaptchaChallenge(json.captchaQuestion, json.captchaToken);
@@ -3133,6 +3219,7 @@ export async function GET(
         throw new Error(json && json.error ? json.error : 'Failed to process chat');
       }
 
+      delivered = true;
       if (inHumanSupportMode) {
         state.supportSessionId = json.sessionId || state.supportSessionId || state.sessionId;
         window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
@@ -3191,14 +3278,16 @@ export async function GET(
         }
 
         if (json.taskFormRequested) {
-          state.activePanel = 'tasks';
+          state.sending = false;
+          switchChannel('tasks');
+          state.taskFormOpen = true;
           state.taskNotice = '';
           void loadTasks();
         }
 
         if (json.supportRequested || json.humanRequestQueued) {
           setSupportStatus(json.status || 'needs-human');
-          state.supportSessionId = state.sessionId;
+          state.supportSessionId = json.supportSessionId || state.sessionId;
           window.localStorage.setItem('vintra-support-session:' + WIDGET_KEY, state.supportSessionId);
           state.sending = false;
           switchChannel('support');
@@ -3208,8 +3297,13 @@ export async function GET(
         }
       }
     } catch (error) {
-      state.error = error instanceof Error ? error.message : 'Failed to process chat';
+      state.error = error instanceof TypeError ? 'Failed to process chat' : error.message;
     } finally {
+      if (!delivered) {
+        updateMessages(state.messages.filter(function (entry) { return entry.id !== userMessageId; }));
+        state.inputValue = text;
+        writeStoredDraftValue(text);
+      }
       void updateVisitorTyping(false);
       state.sending = false;
       render();

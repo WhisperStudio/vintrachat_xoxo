@@ -79,6 +79,27 @@ test('created tasks retain their widget through reading and remain visible to th
   }
 });
 
+test('customer replies and internal notes use separate fields in the dashboard', async () => {
+  const record = { createdBy: 'widget', businessId: 'b', comments: [], publicReplies: [] };
+  const service = loadService({
+    collection: () => ({}), orderBy: () => ({}), query: ref => ref,
+    doc: (_, path) => path, serverTimestamp: Date.now, arrayUnion: item => [item],
+    updateDoc: async (path, update) => {
+      assert.equal(path, 'businesses/b/supportTasks/t');
+      Object.assign(record, update);
+    },
+    getDocs: async () => ({ docs: [{ id: 't', data: () => record }] }),
+  });
+  await service.addSupportTaskComment('b', 't', { text: 'Internal note', createdBy: 'agent', createdByName: 'Team' });
+  assert.equal(record.publicReplies.length, 0);
+  await service.replyToVisitorTask('b', 't', '  Ready for pickup  ');
+  const [task] = await service.getSupportTasks('b');
+  assert.equal(task.comments[0].text, 'Internal note');
+  assert.equal(task.publicReplies[0].text, 'Ready for pickup');
+  assert.equal(task.publicReplies[0].role, 'support');
+  await assert.rejects(service.replyToVisitorTask('b', 't', '   '), /Invalid reply/);
+});
+
 test('Firestore permission failures propagate instead of being returned as an empty task list', async () => {
   const failure = Object.assign(new Error('Access denied'), { code: 'permission-denied' });
   const service = loadService({

@@ -464,6 +464,12 @@ function mapTask(task: any): SupportTask {
     chatPageTitle: task.chatPageTitle || undefined,
     chatPageUrl: task.chatPageUrl || undefined,
     chatCountryCode: task.chatCountryCode || undefined,
+    publicReplies: Array.isArray(task.publicReplies) ? task.publicReplies.map((reply: any) => ({
+      id: String(reply.id),
+      role: reply.role === 'visitor' ? 'visitor' : 'support',
+      text: String(reply.text),
+      createdAt: toDate(reply.createdAt),
+    })) : [],
     comments: Array.isArray(task.comments)
       ? task.comments.map((comment: any) => ({
           id: String(comment.id || crypto.randomUUID()),
@@ -593,6 +599,16 @@ export async function updateSupportTask(
 export async function deleteSupportTask(businessId: string, taskId: string) {
   const taskRef = doc(db, `businesses/${businessId}/supportTasks/${taskId}`)
   await deleteDoc(taskRef)
+}
+
+export async function replyToVisitorTask(businessId: string, taskId: string, message: string) {
+  const text = message.trim()
+  if (!text || text.length > 5000) throw new Error('Invalid reply')
+  const taskRef = doc(db, `businesses/${businessId}/supportTasks/${taskId}`)
+  await updateDoc(taskRef, {
+    publicReplies: arrayUnion({ id: crypto.randomUUID(), role: 'support', text, createdAt: new Date() }),
+    updatedAt: serverTimestamp(),
+  })
 }
 
 export async function addSupportTaskComment(

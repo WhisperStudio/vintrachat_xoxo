@@ -1,7 +1,7 @@
 import { allowWidgetRequest, boundedWidgetHistory } from '@/lib/widget-request-budget.mjs'
 import { chatPrompt, fallbackSupportKeywords } from '@/lib/chat-prompt'
 import { isHumanSupportRequest, filterContactDisclosure } from '@/lib/assistant-answer-policy.mjs'
-import { resolveWidgetFlow, validateWidgetContact } from '@/lib/widget-flow.mjs'
+import { requestsReview, requestsTicket, resolveWidgetFlow, validateWidgetContact } from '@/lib/widget-flow.mjs'
 import { reserveUsage } from '@/lib/billing/usage.mjs'
 import { saveChatWithNotifications } from '@/lib/notifications.server'
 import { hasAvailableSupportAgent } from '@/lib/widget-support-presence.server'
@@ -38,43 +38,11 @@ type IncomingMessage = {
   createdAt?: string
 }
 
-const fallbackFeedbackKeywords = [
-  'feedback',
-  'review',
-  'rating',
-  'star',
-  'stars',
-  'vurdering',
-  'anmeldelse',
-  'tilbakemelding',
-]
-
-const fallbackTaskKeywords = [
-  'ticket',
-  'task',
-  'case',
-  'issue',
-  'problem',
-  'support ticket',
-  'create ticket',
-  'open ticket',
-  'lag oppgave',
-  'lag ticket',
-  'opprett ticket',
-  'opprett sak',
-]
-
 const MAX_WIDGET_MESSAGE_CHARS = 300
 function trimHistory(history: unknown[]): IncomingMessage[] {
   return boundedWidgetHistory(history).map((message: { role: 'user' | 'assistant'; text: string }) => ({
     ...message, id: crypto.randomUUID(), createdAt: new Date().toISOString(),
   }))
-}
-
-function didUserRequestFeedback(message: string, keywords: string[]) {
-  const normalized = message.toLowerCase()
-  if (/\b(?:no|not|never|don't|dont|nei|ikke)\b/.test(normalized)) return false
-  return keywords.some((keyword) => normalized.includes(keyword.toLowerCase()))
 }
 
 function didAssistantOfferFeedback(history: IncomingMessage[]) {
@@ -89,11 +57,6 @@ function isAffirmativeReply(message: string) {
   return /^(?:yes|yes please|sure|okay|ok|yep|yeah|ja|ja takk|gjerne|klart|selvsagt|absolutely)[.!\s]*$/i.test(
     message.trim()
   )
-}
-
-function didUserRequestTask(message: string, keywords: string[]) {
-  const normalized = message.toLowerCase()
-  return keywords.some((keyword) => normalized.includes(keyword.toLowerCase()))
 }
 
 function getRequestCountryCode(req: NextRequest) {
@@ -223,9 +186,9 @@ export async function POST(req: NextRequest) {
     const supportRequestText = body.supportRequestText ? String(body.supportRequestText).trim() : ''
     const history = trimHistory(Array.isArray(body.history) ? body.history : [])
     const requestFeedbackForm =
-      didUserRequestFeedback(message, fallbackFeedbackKeywords) ||
+      requestsReview(message) ||
       (didAssistantOfferFeedback(history) && isAffirmativeReply(message))
-    const requestTaskForm = didUserRequestTask(message, fallbackTaskKeywords)
+    const requestTaskForm = requestsTicket(message)
     const fingerprint = String(req.headers.get('x-vintra-fingerprint') || body.fingerprint || '').trim()
     const captchaToken = String(req.headers.get('x-vintra-captcha-token') || body.captchaToken || '').trim()
 
@@ -418,7 +381,7 @@ export async function POST(req: NextRequest) {
         )
       }
 
-      const finalReply = 'Absolutely. I opened a quick feedback form for you.'
+      const finalReply = supportCopy.review
 
       await businessRef.update({
         updatedAt: FieldValue.serverTimestamp(),
@@ -483,7 +446,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           sessionId,
-          reply: 'Absolutely. I opened a support ticket form for you.',
+          reply: supportCopy.ticket,
           taskFormRequested: true,
           countryCode,
         },
@@ -492,9 +455,13 @@ export async function POST(req: NextRequest) {
     }
 
     const businessRef = adminDb.collection('businesses').doc(business.id)
-    const supportChatRef = businessRef.collection('supportChats').doc(sessionId)
+    // The visitor may have reset only the AI conversation.
+    const supportId = body.channel === 'ai' && !requestHumanSupport && typeof body.supportSessionId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(body.supportSessionId) ? body.supportSessionId : sessionId
+    const supportChatRef = businessRef.collection('supportChats').doc(supportId)
     const resumeSupport = (status: string) => NextResponse.json({
       sessionId,
+      supportSessionId: supportId,
       reply: status === 'open' ? supportCopy.accepted : supportCopy.queued,
       supportRequested: true,
       status,
@@ -516,6 +483,9 @@ export async function POST(req: NextRequest) {
       }
 
       const supportChatSnap = await supportChatRef.get()
+      if (supportChatSnap.exists && supportChatSnap.data()?.widgetKey !== widgetKey) {
+        return NextResponse.json({ error: 'Invalid session ID' }, { status: 409, headers })
+      }
       const status = supportChatSnap.data()?.status
       if (status === 'open' || status === 'needs-human') return resumeSupport(status)
       const contactError = validateWidgetContact(flow, { name: visitorName, email: visitorEmail, phone: visitorPhone })
@@ -574,8 +544,8 @@ export async function POST(req: NextRequest) {
           source: 'widget',
           preview: supportRequestText,
           visitorName,
-          visitorEmail: visitorEmail || null,
-          visitorPhone: visitorPhone || null,
+          visitorEmail: flow.showEmail && visitorEmail || null,
+          visitorPhone: flow.showPhone && visitorPhone || null,
           countryCode,
           pageTitle: pageTitle || null,
           pageUrl: pageUrl || null,
@@ -657,7 +627,7 @@ export async function POST(req: NextRequest) {
     }
 
     const needsHumanSupport = explicitHandoff || (humanSupportEnabled && aiWantsHumanSupport)
-    const requiresName = needsHumanSupport && Boolean(validateWidgetContact(flow, { name: visitorName, email: visitorEmail, phone: visitorPhone }))
+    const requiresName = needsHumanSupport && (supportId !== sessionId || Boolean(validateWidgetContact(flow, { name: visitorName, email: visitorEmail, phone: visitorPhone })))
     const finalReply = requiresName
       ? supportCopy.contact
       : needsHumanSupport ? supportCopy.queued : aiReply
@@ -681,6 +651,9 @@ export async function POST(req: NextRequest) {
 
     const supportChatSnap = await supportChatRef.get()
     const existingSupportChat = supportChatSnap.exists ? supportChatSnap.data() || {} : null
+    if (existingSupportChat && existingSupportChat.widgetKey !== widgetKey) {
+      return NextResponse.json({ error: 'Invalid session ID' }, { status: 409, headers })
+    }
 
     // Reopening support from the AI tab must never replace the team's transcript.
     if (body.channel === 'ai' && needsHumanSupport && existingSupportChat &&
@@ -819,8 +792,8 @@ export async function POST(req: NextRequest) {
           source: 'widget',
           preview: message,
           visitorName: visitorName || null,
-          visitorEmail: visitorEmail || null,
-          visitorPhone: visitorPhone || null,
+          visitorEmail: flow.showEmail && visitorEmail || null,
+          visitorPhone: flow.showPhone && visitorPhone || null,
           countryCode,
           pageTitle: pageTitle || null,
           pageUrl: pageUrl || null,

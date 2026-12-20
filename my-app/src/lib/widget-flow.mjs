@@ -15,16 +15,16 @@ export function resolveWidgetFlow(settings = {}, assistant = {}) {
     allowVisitorCreation: ticketsEnabled && ticket.allowVisitorCreation !== false,
     alwaysShowTickets: ticketsEnabled && (ticket.showTabAlways === true || (ticket.showTabAlways !== false && mode === 'always')),
     showTeamTasksToVisitors: ticket.showTeamTasksToVisitors === true,
-    ticketTitle: String(ticket.title || 'Contact the team').slice(0, 100),
-    ticketDescription: String(ticket.description || 'Leave your details and we will help you from here.').slice(0, 500),
+    ticketTitle: String(ticket.title || 'Support tickets').slice(0, 100),
+    ticketDescription: String(ticket.description || 'Send a request to the team and track it here.').slice(0, 500),
     ticketLayout: ticket.layout === 'compact' ? 'compact' : 'cards',
     reviewsEnabled: settings.reviewsEnabled === true,
     autoAskReview: settings.reviewsEnabled === true && review.autoAsk !== false,
     reviewHeaderButton: settings.reviewsEnabled === true && review.showHeaderButton === true,
     reviewTitle: String(review.title || 'Leave feedback').slice(0, 100),
     reviewDescription: String(review.description || 'How was your experience?').slice(0, 500),
-    contactTitle: String(contact.title || 'Contact information').slice(0, 100),
-    contactDescription: String(contact.description || 'How can the team reach you?').slice(0, 500),
+    contactTitle: String(contact.title || 'Talk to a team member').slice(0, 100),
+    contactDescription: String(contact.description || 'Check your message before sending. The team will reply here.').slice(0, 500),
     showEmail: contact.requireEmail === true || contact.showEmail !== false,
     showPhone: contact.requirePhone === true || contact.showPhone !== false,
     requireEmail: contact.requireEmail === true,
@@ -77,9 +77,25 @@ export function getContextualWidgetSuggestions(query, candidates = [], fallback 
   return ranked.slice(0, 3).map((item) => item.prompt)
 }
 
+// Opening a form requires intent. A problem description belongs in the AI chat.
+export function requestsTicket(message) {
+  const text = String(message || '').trim();
+  if (/\b(?:ikke|nei|don't|do not|never)\b/i.test(text)) return false;
+  return /^(?:(?:support|hjelpe)[ -]?)?(?:ticket|forespørsel|sak)[.!?\s]*$/i.test(text) ||
+    /(?:^|\s)(?:lage?|opprette?|åpne|registrere?|sende?|melde?)\s+(?:inn\s+)?(?:(?:en|ei|ny|et|nytt)\s+){0,2}(?:support[ -]?)?(?:sak|ticket|forespørsel|oppgave)\b/i.test(text) ||
+    /\b(?:create|open|submit|file|raise|send|start)\s+(?:(?:a|an|new|support)\s+){0,3}(?:ticket|case|request)\b/i.test(text);
+}
+
+export function requestsReview(message) {
+  const text = String(message || '').trim();
+  if (/\b(?:ikke|nei|don't|do not|never)\b/i.test(text)) return false;
+  return /^(?:feedback|review|rating|vurdering|anmeldelse|tilbakemelding)[.!?\s]*$/i.test(text) ||
+    /\b(?:give|leave|write|submit|gi|legge igjen|skrive|sende?|dele)\b.{0,24}\b(?:review|feedback|rating|vurdering|anmeldelse|tilbakemelding)\b/i.test(text);
+}
+
 export function validateWidgetContact(flow, contact = {}) {
   if (!String(contact.name || '').trim()) return 'Please enter your name.';
-  const email = String(contact.email || '').trim();
+  const email = flow.showEmail === false ? '' : String(contact.email || '').trim();
   const phone = String(contact.phone || '').trim();
   if (flow.requireEmail && !email) return 'Please enter your email address.';
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Please enter a valid email address.';

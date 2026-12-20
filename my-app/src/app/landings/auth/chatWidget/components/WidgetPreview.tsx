@@ -2,13 +2,14 @@
 import VintraHost from '@/svgs/VintraHost'
 import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import WidgetLanguagePicker from '@/components/chat/WidgetLanguagePicker'
-import { getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
+import { requestsReview, requestsTicket, getWidgetPageStyle, getContextualWidgetSuggestions, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact } from '@/lib/widget-flow.mjs'
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { normalizeLocalization, collectWidgetCopy } from '@/lib/widget-localization'
 import { useWidgetTranslation } from '@/components/chat/useWidgetTranslation'
+import { isHumanSupportRequest } from '@/lib/assistant-answer-policy.mjs'
 import { supportCopy, supportMessageText } from '@/lib/widget-support-copy.mjs'
-import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig } from '@/types/database'
+import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig, WidgetTicket, WidgetTicketSubmission } from '@/types/database'
 import { createPortal } from 'react-dom'
 import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, widgetMobileQuery } from '@/lib/widget-mobile.mjs'
 import { OrbIcon } from '@/components/chat/OrbIcon'
@@ -120,9 +121,9 @@ interface WidgetPreviewProps {
   previewMode?: 'desktop' | 'mobile'
   designPage?: 'contact' | 'reviews' | 'tickets'
   ticketOpenRequest?: number
-  humanSupportRequested?: boolean
+  supportUnread?: boolean
   humanSupportStatus?: 'none' | 'needs-human' | 'open' | 'ai-active' | 'closed'
-  visitorContactSaved?: boolean
+  ticketsEnabled?: boolean
   visitorContact?: { name: string; email: string; phone: string }
   onVisitorContactChange?: (contact: { name: string; email: string; phone: string }) => void
   aiEnabled?: boolean
@@ -132,9 +133,8 @@ interface WidgetPreviewProps {
   onRequestSupport?: (request: string) => void
   supportEnabled?: boolean
   onOpenReview?: () => void
-  onOpenSupport?: () => void
-  onCreateTicket?: (ticket: { title: string; description: string; visitorName: string; visitorEmail: string; visitorPhone: string }) => Promise<void>
-  tickets?: { id: string; title: string; description: string; status: string }[]
+  onCreateTicket?: (ticket: WidgetTicketSubmission) => Promise<void>
+  tickets?: WidgetTicket[]
   previewScenario?: 'welcome' | 'conversation' | 'start-card' | 'tickets' | 'contact' | 'reviews'
   enablePreviewChat?: boolean
   showConditionalFeaturePreview?: boolean
@@ -159,6 +159,8 @@ interface WidgetPreviewProps {
   supportTypingIndicator?: boolean
   humanHandoffOverlay?: {
     open: boolean
+    message: string
+    onMessageChange: (value: string) => void
     name: string
     email: string
     phone: string
@@ -245,7 +247,7 @@ export default function WidgetPreview({
   previewMode = 'desktop',
   previewScenario = 'welcome',
   aiEnabled = true, activeChannel, onChannelChange, onResetChat, onRequestSupport,
-  designPage, ticketOpenRequest = 0, humanSupportRequested = false, humanSupportStatus = 'none', visitorContactSaved = false, visitorContact, onVisitorContactChange, supportEnabled = true, onOpenReview, onOpenSupport, onCreateTicket, tickets = [],
+  designPage, ticketOpenRequest = 0, supportUnread = false, humanSupportStatus = 'none', ticketsEnabled, visitorContact, onVisitorContactChange, supportEnabled = true, onOpenReview, onCreateTicket, tickets = [],
   enablePreviewChat = false,
   showConditionalFeaturePreview = false,
   previewReply = 'hi, this is only a test',
@@ -326,7 +328,16 @@ export default function WidgetPreview({
   const [activeConversationCardId, setActiveConversationCardId] = useState<string | null>(null)
   const [internalPanel, setInternalPanel] = useState<'chats' | 'support' | 'tasks'>('chats')
   const activePortalPanel = activeChannel ?? internalPanel
-  const setActivePortalPanel = (channel: 'chats' | 'support' | 'tasks') => { setInternalPanel(channel); onChannelChange?.(channel) }
+  const previewDrafts = useRef({ chats: '', support: '', tasks: '' })
+  const setActivePortalPanel = (channel: 'chats' | 'support' | 'tasks') => {
+    if (channel === activePortalPanel) return
+    if (!onChannelChange) {
+      previewDrafts.current[activePortalPanel] = internalInputValue
+      setInternalInputValue(previewDrafts.current[channel])
+    }
+    setInternalPanel(channel)
+    onChannelChange?.(channel)
+  }
   const messageScroll = useRef<ReturnType<typeof createWidgetMessageScroll> | null>(null)
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const previewFitRef = useRef<HTMLDivElement | null>(null)
@@ -394,14 +405,8 @@ export default function WidgetPreview({
     else if (hasOpened && (last?.isBot || last?.role === 'support') && last.id !== lastMessageRef.current) setUnread(true)
     lastMessageRef.current = last?.id || ''
   }, [messages, isChatOpen, hasOpened])
-  const feedbackKeywords = ['feedback', 'review', 'rating', 'star', 'stars', 'vurdering', 'anmeldelse', 'tilbakemelding']
-  const taskKeywords = ['task', 'ticket', 'issue', 'case', 'problem', 'lag oppgave', 'opprett ticket', 'opprett sak']
-  const internalRequestedFeedback = (text: string) =>
-    feedbackKeywords.some((keyword) => text.toLowerCase().includes(keyword))
-  const internalRequestedTask = (text: string) =>
-    taskKeywords.some((keyword) => text.toLowerCase().includes(keyword))
-  const rawFlow = resolveWidgetFlow(settings, { humanSupportEnabled: supportEnabled, studio: { version: 1 } })
-  const flow = { ...rawFlow, ticketTitle: t(rawFlow.ticketTitle), ticketDescription: t(rawFlow.ticketDescription), reviewTitle: t(rawFlow.reviewTitle), reviewDescription: t(rawFlow.reviewDescription), contactTitle: t(rawFlow.contactTitle), contactDescription: t(rawFlow.contactDescription) }
+  const rawFlow = resolveWidgetFlow(ticketsEnabled ? { ...settings, tasksEnabled: true } : settings, { humanSupportEnabled: supportEnabled, studio: { version: 1 } })
+  const flow = { ...rawFlow, ticketsEnabled: ticketsEnabled ?? rawFlow.ticketsEnabled, ticketTitle: t(rawFlow.ticketTitle), ticketDescription: t(rawFlow.ticketDescription), reviewTitle: t(rawFlow.reviewTitle), reviewDescription: t(rawFlow.reviewDescription), contactTitle: t(rawFlow.contactTitle), contactDescription: t(rawFlow.contactDescription) }
   const [ticketDraft, setTicketDraft] = useState(() => ({
     visitorName: visitorContact?.name || '',
     visitorEmail: visitorContact?.email || '',
@@ -409,7 +414,27 @@ export default function WidgetPreview({
   }))
   bubbleStyle = bubbleStyle.iconChoice === 'orb' ? { ...bubbleStyle, iconChoice: 'chat' } : bubbleStyle
   const [ticketNotice, setTicketNotice] = useState('')
-  const [ticketSubmitted, setTicketSubmitted] = useState(false)
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, { text: string; id: string }>>({})
+  const sendTaskReply = async (taskId: string) => {
+    const draft = replyDrafts[taskId]
+    if (ticketSubmitting || !onCreateTicket || !draft?.text.trim()) return
+    setTicketSubmitting(true)
+    setTicketNotice('')
+    try {
+      await onCreateTicket({ taskId, requestId: draft.id, description: draft.text.trim() })
+      setReplyDrafts(previous => ({ ...previous, [taskId]: { text: '', id: '' } }))
+    } catch (error) {
+      setTicketNotice(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Failed to create task')
+      chatBodyRef.current?.scrollTo({ top: 0 })
+    } finally { setTicketSubmitting(false) }
+  }
+  const [ticketFormOpen, setTicketFormOpen] = useState(false)
+  const [subject, setSubject] = useState('')
+  const [requestDescription, setDescription] = useState('')
+  const requestId = useRef('')
+  const [previewMessage, setPreviewMessage] = useState('')
+  const [previewPending, setPreviewPending] = useState(false)
+  if (previewPending && !humanHandoffOverlay) humanSupportStatus = 'needs-human'
   const [previewContactOpen, setPreviewContactOpen] = useState(false)
   const [ticketSubmitting, setTicketSubmitting] = useState(false)
   const [previewContact, setPreviewContact] = useState({ name: '', email: '', phone: '' })
@@ -427,7 +452,13 @@ export default function WidgetPreview({
         const label = channel === 'support' && !iconsOnly ? t('Support', 'Kundeservice') : channelLabel(channel)
         return (
           <button type="button" key={channel} aria-label={label} title={channelLabel(channel)}
-            aria-pressed={activePortalPanel === channel} onClick={() => setActivePortalPanel(channel)}>
+            aria-pressed={(humanHandoffOverlay?.open || previewContactOpen ? 'support' : activePortalPanel) === channel} disabled={disableSend || ticketSubmitting || feedbackOverlay?.submitting}
+            onClick={() => {
+              if (activeHumanHandoffOverlay.open) activeHumanHandoffOverlay.onClose()
+              if (activeFeedbackOverlay.open) activeFeedbackOverlay.onClose()
+              setActivePortalPanel(channel)
+            }}>
+            {channel === 'support' && supportUnread && <i className="widget-reply-dot" role="img" aria-label={t('New reply')} />}
             <span className="widget-svg-icon" aria-hidden="true">
               {renderWidgetIcon(channel === 'chats' ? 'FiMessageCircle' : channel === 'support' ? 'FiHeadphones' : 'FiClipboard')}
             </span>
@@ -444,7 +475,6 @@ export default function WidgetPreview({
     hasConversation: messages.some(message => message.role ? message.role === 'user' : !message.isBot),
     preview: isTicketDesignPreview || showConditionalFeaturePreview,
   })
-  const hasSavedContact = visitorContactSaved && visitorContact && !validateWidgetContact(flow, visitorContact)
   useEffect(() => {
     if (!visitorContact) return
     setTicketDraft({
@@ -461,32 +491,38 @@ export default function WidgetPreview({
     setInternalFeedbackText('')
   }, [designPage, isTicketDesignPreview])
   useEffect(() => {
-    if (ticketOpenRequest > 0) setActivePortalPanel('tasks')
+    if (ticketOpenRequest > 0) {
+      setTicketFormOpen(true)
+      setTicketNotice('')
+      setActivePortalPanel('tasks')
+    }
   }, [ticketOpenRequest])
+  const ticketContact = { name: ticketDraft.visitorName, email: ticketDraft.visitorEmail, phone: ticketDraft.visitorPhone }
+  const canSubmitTicket = flow.allowVisitorCreation && requestDescription.trim() && !validateWidgetContact(flow, ticketContact)
   const submitTicket = async () => {
-    if (ticketSubmitting || ticketSubmitted || tickets.length > 0 || humanSupportRequested) return
-    const error = validateWidgetContact(flow, { name: ticketDraft.visitorName, email: ticketDraft.visitorEmail, phone: ticketDraft.visitorPhone })
-    if (error) { setTicketNotice(error); return }
-    if (!flow.allowVisitorCreation) return
+    if (ticketSubmitting || !canSubmitTicket) return
+    if (!onCreateTicket) { setTicketNotice('Preview only. Nothing was sent.'); return }
     setTicketSubmitting(true)
+    setTicketNotice('')
+    requestId.current ||= crypto.randomUUID()
     try {
-      const currentDraft = String(inputValue ?? '').trim()
-      const transcript = [
-        ...messages.map((message) => `${message.role === 'support' ? 'Support' : message.isBot ? 'Assistant' : 'Visitor'}: ${message.text}`),
-        ...(currentDraft ? [`Visitor: ${currentDraft}`] : []),
-      ].join('\n').slice(-5000)
-      const latestVisitorMessage = [...messages].reverse().find((message) => message.role ? message.role === 'user' : !message.isBot)?.text || currentDraft
-      if (onCreateTicket) await onCreateTicket({
-        title: latestVisitorMessage.slice(0, 100) || (t("Contact request", "Kontaktforespørsel")),
-        description: transcript || (t("The visitor asked to be contacted.", "Kunden ønsker å bli kontaktet.")),
-        visitorName: ticketDraft.visitorName,
-        visitorEmail: ticketDraft.visitorEmail,
-        visitorPhone: ticketDraft.visitorPhone,
+      await onCreateTicket({
+        requestId: requestId.current,
+        title: subject.trim() || requestDescription.trim().split('\n')[0].slice(0, 100),
+        description: requestDescription.trim(),
+        visitorName: ticketContact.name.trim(),
+        visitorEmail: flow.showEmail ? ticketContact.email.trim() : '',
+        visitorPhone: flow.showPhone ? ticketContact.phone.trim() : '',
       })
-      setTicketSubmitted(true)
-      setTicketNotice(t("Message sent to the team.", "Meldingen er sendt til teamet."))
-    } catch (error) { setTicketNotice(error instanceof Error ? error.message : 'Unable to send ticket') }
-    finally { setTicketSubmitting(false) }
+      requestId.current = ''
+      setSubject('')
+      setDescription('')
+      setTicketFormOpen(false)
+      setTicketNotice('Ticket submitted.')
+      chatBodyRef.current?.scrollTo({ top: 0 })
+    } catch (error) {
+      setTicketNotice(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Failed to create task')
+    } finally { setTicketSubmitting(false) }
   }
   const activeFaqSuggestions = useMemo(() => {
     if (!faqSuggestionsEnabled) return []
@@ -526,6 +562,8 @@ export default function WidgetPreview({
   }
   const activeHumanHandoffOverlay = humanHandoffOverlay || {
     open: previewContactOpen,
+    message: previewMessage,
+    onMessageChange: setPreviewMessage,
     name: previewContact.name,
     email: previewContact.email,
     phone: previewContact.phone,
@@ -533,7 +571,16 @@ export default function WidgetPreview({
     onNameChange: (name: string) => setPreviewContact(prev => ({ ...prev, name })),
     onEmailChange: (email: string) => setPreviewContact(prev => ({ ...prev, email })),
     onPhoneChange: (phone: string) => setPreviewContact(prev => ({ ...prev, phone })),
-    onSubmit: () => {},
+    onSubmit: () => {
+      setInternalSupportMessages(previous => [...previous,
+        { id: crypto.randomUUID(), text: previewMessage.trim(), isBot: false, role: 'user' },
+        { id: crypto.randomUUID(), text: t('Preview only. Nothing was sent.'), isBot: true, role: 'assistant' },
+      ])
+      setPreviewPending(true)
+      setPreviewContactOpen(false)
+      setInternalInputValue('')
+      setActivePortalPanel('support')
+    },
     onClose: () => setPreviewContactOpen(false),
   }
   const formPageOpen = Boolean(activeHumanHandoffOverlay.open || activeFeedbackOverlay.open)
@@ -707,8 +754,16 @@ export default function WidgetPreview({
     }
 
     setFaqSuggestionsDismissed(true)
-
-    if (!onSendMessage && internalRequestedFeedback(nextText) && flow.reviewsEnabled) {
+    if (!onSendMessage && flow.supportEnabled && (
+      (activePortalPanel === 'support' && !previewPending) ||
+      (activePortalPanel === 'chats' && isHumanSupportRequest(nextText))
+    )) {
+      setPreviewMessage(nextText)
+      if (previewPending) setActivePortalPanel('support')
+      else setPreviewContactOpen(true)
+      return
+    }
+    if (!onSendMessage && activePortalPanel === 'chats' && requestsReview(nextText) && flow.reviewsEnabled) {
       setInternalMessages((prev) => [
         ...prev,
         {
@@ -719,7 +774,7 @@ export default function WidgetPreview({
         },
         {
           id: crypto.randomUUID(),
-          text: 'Absolutely. I opened a quick feedback form for you.',
+          text: supportCopy.review,
           isBot: true,
           role: 'assistant',
         },
@@ -730,7 +785,7 @@ export default function WidgetPreview({
       return
     }
 
-    if (!onSendMessage && internalRequestedTask(nextText) && flow.allowVisitorCreation) {
+    if (!onSendMessage && activePortalPanel === 'chats' && requestsTicket(nextText) && flow.allowVisitorCreation) {
       setInternalMessages((prev) => [
         ...prev,
         {
@@ -741,13 +796,14 @@ export default function WidgetPreview({
         },
         {
           id: crypto.randomUUID(),
-          text: 'Absolutely. I opened a quick ticket form for you.',
+          text: supportCopy.ticket,
           isBot: true,
           role: 'assistant',
         },
       ])
+      setTicketFormOpen(true)
       setActivePortalPanel('tasks')
-      setInputValue('')
+      previewDrafts.current.chats = ''
       setInternalErrorMessage(null)
       return
     }
@@ -960,7 +1016,12 @@ export default function WidgetPreview({
                   <button
                     type="button"
                     className="chat-header-back"
-                    onClick={() => { setActivePortalPanel('chats'); if (activeFeedbackOverlay.open) activeFeedbackOverlay.onClose(); if (activeHumanHandoffOverlay.open) activeHumanHandoffOverlay.onClose() }}
+                    disabled={disableSend || ticketSubmitting || activeFeedbackOverlay.submitting}
+                    onClick={() => {
+                      if (activeFeedbackOverlay.open) activeFeedbackOverlay.onClose()
+                      else if (activeHumanHandoffOverlay.open) activeHumanHandoffOverlay.onClose()
+                      else setActivePortalPanel(aiEnabled ? 'chats' : 'support')
+                    }}
                     aria-label={t("Back to chat", "Tilbake til chatten")}
                   >
                     {renderWidgetIcon(effectiveAssistantIcons.backIcon, { 'aria-hidden': true }) || <FiArrowLeft aria-hidden="true" />}
@@ -1028,9 +1089,9 @@ export default function WidgetPreview({
               </div>
 
               <div className="chat-header-actions">
-                {activePortalPanel === 'chats' && <button type="button" className="widget-reset-chat" disabled={disableSend} aria-label={t('New AI conversation', 'Ny AI-samtale')} title={t('New AI conversation', 'Ny AI-samtale')} onClick={() => { if (onResetChat) onResetChat(); else { if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current); setInternalIsReplying(false); setInternalMessages([]); setInputValue(''); setFaqSuggestionsDismissed(false); setStarterCardPageIndex(0); setActiveConversationCardId('') } }}><FiRotateCcw aria-hidden="true" /></button>}
+                {activePortalPanel === 'chats' && !formPageOpen && <button type="button" className="widget-reset-chat" disabled={disableSend} aria-label={t('New AI conversation', 'Ny AI-samtale')} title={t('New AI conversation', 'Ny AI-samtale')} onClick={() => { if (onResetChat) onResetChat(); else { if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current); setInternalIsReplying(false); setInternalMessages([]); setInputValue(''); setFaqSuggestionsDismissed(false); setStarterCardPageIndex(0); setActiveConversationCardId('') } }}><FiRotateCcw aria-hidden="true" /></button>}
                 {languageConfig.enabled && <WidgetLanguagePicker language={uiLanguage} languages={languageConfig.allowedLanguages} label={t("Choose language")} onChange={chooseLanguage} />}
-                {activePortalPanel === 'chats' && flow.reviewHeaderButton && <button type="button" className="widget-review-open" aria-label={t("Leave a review", "Gi en anmeldelse")} title={t("Leave a review", "Gi en anmeldelse")} onClick={() => onOpenReview ? onOpenReview() : setInternalFeedbackOpen(true)}>&#9734;</button>}
+                {activePortalPanel === 'chats' && !formPageOpen && flow.reviewHeaderButton && <button type="button" className="widget-review-open" aria-label={t("Leave a review", "Gi en anmeldelse")} title={t("Leave a review", "Gi en anmeldelse")} onClick={() => onOpenReview ? onOpenReview() : setInternalFeedbackOpen(true)}>&#9734;</button>}
 
 
                 {(headerStyle.showCloseButton || mobileViewport || previewMode === 'mobile') && isChatOpen && (
@@ -1061,11 +1122,17 @@ export default function WidgetPreview({
               {activePortalPanel === 'support' && (
                 <div className="widget-support-intro">
                   <strong>{channelLabel('support')}</strong>
-                  <p>{humanSupportStatus === 'open' ? t('Connected to the team') : humanSupportStatus === 'needs-human'
+                  <p role="status">{humanSupportStatus === 'open' ? t('Connected to the team') : humanSupportStatus === 'needs-human'
                     ? t(aiEnabled ? 'Waiting for a reply. You can keep using AI chat.' : 'Waiting for support')
+                    : humanSupportStatus === 'closed' ? t('This conversation is closed.')
+                    : humanSupportStatus === 'ai-active' ? t(supportCopy.returned)
                     : t('Start a conversation with the team.')}</p>
                   {humanSupportStatus !== 'open' && humanSupportStatus !== 'needs-human' && (
-                    <button type="button" onClick={() => onRequestSupport ? onRequestSupport(t(supportCopy.request)) : setPreviewContactOpen(true)}>
+                    <button type="button" onClick={() => {
+                      const request = inputValue.trim() || t(supportCopy.request)
+                      if (onRequestSupport) onRequestSupport(request)
+                      else { setPreviewMessage(request); setPreviewContactOpen(true) }
+                    }}>
                       {t('Contact the team', 'Kontakt teamet')}
                     </button>
                   )}
@@ -1074,33 +1141,70 @@ export default function WidgetPreview({
               {activePortalPanel === 'tasks' && showSupportPage ? (
                 <div className={`widget-panel-page widget-panel-page--tasks widget-page-design ticket-layout-${flow.ticketLayout}`} style={pageStyle}>
                   <div className="widget-page-heading">{pageIcon}<div><h4>{flow.ticketTitle}</h4><p>{flow.ticketDescription}</p></div></div>
-                  {humanSupportStatus !== 'none' && humanSupportStatus !== 'closed' && (
-                    <article className="widget-task-card">
-                      <div className="widget-task-card__top">
-                        <strong>{t("Human support", "Menneskelig support")}</strong>
-                        <span className="widget-task-badge">
-                          {humanSupportStatus === 'open'
-                            ? t("Connected", "Tilkoblet")
-                            : humanSupportStatus === 'ai-active'
-                              ? t("AI assistant active", "AI-assistenten er aktiv")
-                              : t("Waiting for support", "Venter på support")}
-                        </span>
+                  {ticketNotice && <div className="widget-panel-inline-note" role="status">{t(ticketNotice)}</div>}
+                  {flow.allowVisitorCreation && (ticketFormOpen || !tickets.length) ? (
+                    <fieldset className="widget-request-fields" disabled={ticketSubmitting}
+                      onChange={() => { requestId.current = ''; setTicketFormOpen(true) }}>
+                      <label className="widget-feedback-field">
+                        <span>{t('Subject (optional)')}</span>
+                        <input maxLength={150} value={subject} onChange={event => setSubject(event.target.value)} />
+                      </label>
+                      <label className="widget-feedback-field">
+                        <span>{t('Your message')} *</span>
+                        <textarea rows={4} required maxLength={5000} placeholder={t('How can we help you?')} value={requestDescription}
+                          onChange={event => setDescription(event.target.value)} />
+                      </label>
+                      {([
+                        ['visitorName', 'name', 'text', settings?.contactForm?.nameLabel || 'Name', true, true],
+                        ['visitorEmail', 'email', 'email', settings?.contactForm?.emailLabel || 'Email', flow.showEmail, flow.requireEmail],
+                        ['visitorPhone', 'tel', 'tel', settings?.contactForm?.phoneLabel || 'Phone', flow.showPhone, flow.requirePhone],
+                      ] as const).map(([key, autoComplete, type, label, visible, required]) => visible && (
+                        <label className="widget-feedback-field" key={key}>
+                          <span>{t(label)}{required && ' *'}</span>
+                          <input type={type} autoComplete={autoComplete} maxLength={120} required={required} value={ticketDraft[key]} onChange={event => {
+                            const next = { ...ticketDraft, [key]: event.target.value }
+                            setTicketDraft(next)
+                            onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone })
+                          }} />
+                        </label>
+                      ))}
+                      <div className="widget-feedback-actions">
+                        {tickets.length > 0 && <button type="button" className="widget-request-link" onClick={() => { setTicketFormOpen(false); setTicketNotice('') }}>{t('Cancel')}</button>}
+                        <button type="button" className="widget-feedback-primary" disabled={ticketSubmitting || !canSubmitTicket} onClick={submitTicket}>
+                          {ticketSubmitting ? t('Sending...') : t(settings?.ticket?.submitLabel || 'Send request')}
+                        </button>
                       </div>
-                      <p>{t("Replies from the team arrive in this conversation.", "Svar fra teamet kommer i denne samtalen.")}</p>
-                      <button type="button" className="widget-feedback-secondary" onClick={() => setActivePortalPanel('support')}>
-                        {t("Open conversation", "Åpne samtalen")}
-                      </button>
+                    </fieldset>
+                  ) : flow.allowVisitorCreation ? (
+                    <button type="button" className="widget-request-new" onClick={() => { setTicketFormOpen(true); setTicketNotice('') }}>{t('New request')}</button>
+                  ) : !tickets.length && !isTicketDesignPreview && <p>{t('Updates from the team will appear here.')}</p>}
+                  {tickets.map(ticket => (
+                    <article className="widget-task-card" key={ticket.id}>
+                      <div className="widget-task-card__top"><strong>{ticket.title}</strong><span className={'widget-task-badge widget-task-badge--' + ticket.status}>{t(ticket.status)}</span></div>
+                      <details className="widget-support-details">
+                        <summary>{t('View details')}{ticket.replies?.length > 0 && ' (' + ticket.replies.length + ')'}</summary>
+                        <p>{ticket.description}</p>
+                        {ticket.replies?.map(reply => <div className="widget-request-reply" key={reply.id}>
+                          <strong>{t(reply.role === 'visitor' ? 'You' : 'Support')}</strong>
+                          <p>{reply.text}</p>
+                        </div>)}
+                        {ticket.canReply && flow.allowVisitorCreation && <div className="widget-request-fields">
+                          <textarea rows={2} aria-label={t('Reply')} placeholder={t('Write a reply...')} disabled={ticketSubmitting}
+                            maxLength={5000} value={replyDrafts[ticket.id]?.text || ''} onChange={event => {
+                              const draft = { text: event.target.value, id: crypto.randomUUID() }
+                              setReplyDrafts(previous => ({ ...previous, [ticket.id]: draft }))
+                            }} />
+                          <button type="button" className="widget-request-new" disabled={ticketSubmitting || !replyDrafts[ticket.id]?.text.trim()}
+                            onClick={() => sendTaskReply(ticket.id)}>{t('Reply')}</button>
+                        </div>}
+                      </details>
+                      <div className="widget-task-card__meta">
+                        <span>#{ticket.id.slice(-8).toUpperCase()}</span>
+                        {ticket.createdAt && <time dateTime={ticket.createdAt}>{new Date(ticket.createdAt).toLocaleDateString(no ? 'nb-NO' : uiLanguage)}</time>}
+                      </div>
                     </article>
-                  )}
-                  {(flow.allowVisitorCreation || designPage === 'tickets') && !isTicketDesignPreview && !ticketSubmitted && tickets.length === 0 && <>
-                    {!hasSavedContact && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.nameLabel || "Name", "Navn")}</span><input autoComplete="name" value={ticketDraft.visitorName} onChange={event => { const next = { ...ticketDraft, visitorName: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
-                    {!hasSavedContact && flow.showEmail && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.emailLabel || "Email")}</span><input type="email" autoComplete="email" value={ticketDraft.visitorEmail} onChange={event => { const next = { ...ticketDraft, visitorEmail: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
-                    {!hasSavedContact && flow.showPhone && <label className="widget-feedback-field"><span>{t(settings?.contactForm?.phoneLabel || "Phone", "Telefon")}</span><input type="tel" autoComplete="tel" value={ticketDraft.visitorPhone} onChange={event => { const next = { ...ticketDraft, visitorPhone: event.target.value }; setTicketDraft(next); onVisitorContactChange?.({ name: next.visitorName, email: next.visitorEmail, phone: next.visitorPhone }) }} /></label>}
-                    {hasSavedContact && <p>{t("Using your saved contact details.", "Bruker lagret kontaktinformasjon.")}</p>}
-                    <div className="widget-feedback-actions"><button type="button" className="widget-feedback-primary" disabled={ticketSubmitting || !flow.allowVisitorCreation || Boolean(validateWidgetContact(flow, { name: ticketDraft.visitorName, email: ticketDraft.visitorEmail, phone: ticketDraft.visitorPhone }))} onClick={submitTicket}>{ticketSubmitting ? (t("Sending...", "Sender...")) : (t(settings?.ticket?.submitLabel || "Send to team", "Send til teamet"))}</button></div>
-                  </>}
-                  {ticketNotice && <p role="status">{ticketNotice}</p>}
-                  {tickets.map(ticket => <article className="widget-task-card" key={ticket.id}><div className="widget-task-card__top"><strong>{ticket.title}</strong><span className="widget-task-badge">{t(ticket.status)}</span></div>{ticket.description && <details className="widget-support-details"><summary>{t("View details", "Vis detaljer")}</summary><p>{ticket.description}</p></details>}</article>)}
+                  ))}
+                  {['needs-human', 'open'].includes(humanSupportStatus) && <button type="button" className="widget-request-link" onClick={() => setActivePortalPanel('support')}>{t('Open conversation')}</button>}
                   {!onCreateTicket && isTicketDesignPreview && <div className="widget-task-list">
                     <article className="widget-task-card">
                       <div className="widget-task-card__top">
@@ -1243,8 +1347,8 @@ export default function WidgetPreview({
                               })}
                             </span>
                           )}
-                          {bodyStyle.showReadReceipts && !msg.isBot && (
-                            <span className="read-receipt">{t("Read")}</span>
+                          {bodyStyle.showReadReceipts && (msg.role === 'user' || (!msg.role && !msg.isBot)) && !disableSend && (
+                            <span className="read-receipt">{t("Sent")}</span>
                           )}
                         </div>
                       )}
@@ -1315,12 +1419,16 @@ export default function WidgetPreview({
                       <p>{flow.contactDescription}</p>
                     </div>
                   </div>
-                  <div className="widget-handoff-grid">
-                    {hasSavedContact ? <p>{t("Using your saved contact details.", "Bruker lagret kontaktinformasjon.")}</p> : <>
+                  <fieldset className="widget-handoff-grid widget-request-fields" disabled={activeHumanHandoffOverlay.submitting}>
+                    <label className="widget-feedback-field">
+                      <span>{t('Your message')} *</span>
+                      <textarea rows={3} maxLength={300} required value={activeHumanHandoffOverlay.message}
+                        onChange={event => activeHumanHandoffOverlay.onMessageChange(event.target.value)} />
+                    </label>
                     <label className="widget-handoff-field">
                       <span>{t(settings?.contactForm?.nameLabel || "Name")}</span>
                       <input
-                        type="text"
+                        type="text" maxLength={120} required
                         value={activeHumanHandoffOverlay.name}
                         onChange={(event) => activeHumanHandoffOverlay.onNameChange(event.target.value)}
                         placeholder={t("Your name")}
@@ -1328,9 +1436,9 @@ export default function WidgetPreview({
                       />
                     </label>
                     {flow.showEmail && (                    <label className="widget-handoff-field">
-                      <span>{t("Email")}</span>
+                      <span>{t(settings?.contactForm?.emailLabel || "Email")}</span>
                       <input
-                        type="email"
+                        type="email" required={flow.requireEmail} maxLength={120}
                         value={activeHumanHandoffOverlay.email}
                         onChange={(event) => activeHumanHandoffOverlay.onEmailChange(event.target.value)}
                         placeholder="you@example.com"
@@ -1340,23 +1448,22 @@ export default function WidgetPreview({
                     {flow.showPhone && (                    <label className="widget-handoff-field">
                       <span>{t(settings?.contactForm?.phoneLabel || "Phone")}</span>
                       <input
-                        type="tel"
+                        type="tel" required={flow.requirePhone} maxLength={120}
                         value={activeHumanHandoffOverlay.phone}
                         onChange={(event) => activeHumanHandoffOverlay.onPhoneChange(event.target.value)}
                         placeholder="+47 123 45 678"
                         autoComplete="tel"
                       />
                     </label>)}
-                    </>}
-                  </div>
+                  </fieldset>
                   <div className="widget-handoff-actions">
                     <button
                       type="button"
                       className="widget-handoff-submit"
                       onClick={activeHumanHandoffOverlay.onSubmit}
-                      disabled={Boolean(validateWidgetContact(flow, activeHumanHandoffOverlay)) || Boolean(activeHumanHandoffOverlay.submitting)}
+                      disabled={!activeHumanHandoffOverlay.message.trim() || Boolean(validateWidgetContact(flow, activeHumanHandoffOverlay)) || Boolean(activeHumanHandoffOverlay.submitting)}
                     >
-                      {activeHumanHandoffOverlay.submitting ? t('Sending...') : t(settings?.contactForm?.submitLabel || 'Send request')}
+                      {activeHumanHandoffOverlay.submitting ? t('Sending...') : t(settings?.contactForm?.submitLabel || 'Start conversation')}
                     </button>
                   </div>
                 </div>
@@ -1382,7 +1489,8 @@ export default function WidgetPreview({
                     aria-label={t("Your message", "Meldingen din")}
                     name="widget-message-input"
                     ref={inputRef}
-                    placeholder={footerStyle.showPlaceholder ? (t("Write a message…", "Skriv en melding…")) : ''}
+                    placeholder={footerStyle.showPlaceholder ? t(activePortalPanel === 'support' ? 'Write a message for human support...' : 'Write a message…') : ''}
+                    readOnly={disableSend}
                     value={inputValue}
                     enterKeyHint="send"
                     onChange={(e) => setInputValue(e.target.value)}
@@ -1405,13 +1513,13 @@ export default function WidgetPreview({
                       width={52}
                       height={52}
                       onClick={() => handleSend()}
-                      disabled={disableInput || disableSend || internalIsReplying}
+                      disabled={disableInput || disableSend || internalIsReplying || !inputValue.trim()}
                       aria-label={t("Send message")}
                     >
                       {renderWidgetIcon(effectiveAssistantIcons.sendIcon, { 'aria-hidden': true }) || <FiSend />}
                     </WebGLLiquidGlassSendButton>
                   ) : (
-                    <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => handleSend()} disabled={disableInput || disableSend || internalIsReplying} aria-label={t("Send message")}>
+                    <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => handleSend()} disabled={disableInput || disableSend || internalIsReplying || !inputValue.trim()} aria-label={t("Send message")}>
                       {renderWidgetIcon(effectiveAssistantIcons.sendIcon, { 'aria-hidden': true }) || <FiSend />}
                     </button>
                   )
@@ -1421,7 +1529,7 @@ export default function WidgetPreview({
 
             {translationError && <div className="widget-translation-notice" role="status"><span>{t('Could not translate this content.')}</span><button type="button" className="widget-translation-retry" onClick={retryTranslation}>{t('Try again')}</button></div>}
             {translationLoading && <span role="status" className="widget-translation-status">{t("Loading...", "Laster...")}</span>}
-            {visibleErrorMessage && <div className="widget-inline-error" role="alert">{visibleErrorMessage}</div>}
+            {visibleErrorMessage && <div className="widget-inline-error" role="alert">{t(visibleErrorMessage)}</div>}
             </div>
             </div>
           </div>

@@ -1,4 +1,6 @@
 export const supportCopy = {
+  ticket: 'Describe your request in the form and send it when you are ready.',
+  review: 'You can leave feedback in the form.',
   request: 'I would like to speak to a team member.',
   contact: 'Enter your contact details to send your request to the team.',
   queued: 'Your request has been sent. A team member will reply here when available.',
@@ -16,6 +18,6 @@ export function supportMessageText(message, copy, translate) {
     }
     if (text === copy.returned) return translate(copy.returned);
   }
-  if (role === 'assistant' && (text === copy.contact || text === copy.queued)) return translate(text);
+  if (role === 'assistant' && (text === copy.contact || text === copy.queued || text === copy.ticket || text === copy.review)) return translate(text);
   return text;
 }

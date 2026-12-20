@@ -62,7 +62,7 @@ export default function WidgetFlowSettings({ settings, onChange, no = true, sect
       </>}
       {design && <>
         {pageDesign('contactForm')}
-        {text(no ? 'Knappetekst' : 'Button label', settings.contactForm?.submitLabel || 'Send request', submitLabel => patch('contactForm', { submitLabel }))}
+        {text(no ? 'Knappetekst' : 'Button label', settings.contactForm?.submitLabel || 'Start conversation', submitLabel => patch('contactForm', { submitLabel }))}
         {(['nameLabel', 'emailLabel', 'phoneLabel'] as const).map((key,i) => text((no ? ['Navnefelt', 'E-postfelt', 'Telefonfelt'] : ['Name label', 'Email label', 'Phone label'])[i], settings.contactForm?.[key] || ['Name','Email','Phone'][i], value => patch('contactForm', { [key]: value })))}
         {text(no ? 'Tittel' : 'Title', flow.contactTitle, title => patch('contactForm', { title }))}
         {text(no ? 'Beskrivelse' : 'Description', flow.contactDescription, description => patch('contactForm', { description }), true)}
@@ -92,16 +92,16 @@ export default function WidgetFlowSettings({ settings, onChange, no = true, sect
           <option value="on-demand">{no ? 'Ved behov – vis kontaktknappen under samtalen' : 'On demand – show the contact shortcut during a conversation'}</option>
           <option value="always">{no ? 'Vis kontaktknappen hele tiden' : 'Always show the contact shortcut'}</option>
         </select></label>
-        {toggle(no ? 'Kunden kan kontakte teamet' : 'Visitors can contact the team', settings.ticket?.allowVisitorCreation !== false, allowVisitorCreation => patch('ticket', { allowVisitorCreation }))}
+        {toggle(no ? 'Kunden kan sende og svare på forespørsler' : 'Visitors can submit and reply to requests', settings.ticket?.allowVisitorCreation !== false, allowVisitorCreation => patch('ticket', { allowVisitorCreation }))}
         {toggle(no ? 'Vis kontaktknappen fra starten' : 'Show the contact shortcut from the start', settings.ticket?.showTabAlways ?? (settings.ticket?.mode === 'always'), showTabAlways => patch('ticket', { showTabAlways }))}
         {toggle(no ? 'Vis oppfølging fra teamet' : 'Show follow-ups created by the team', settings.ticket?.showTeamTasksToVisitors === true, showTeamTasksToVisitors => patch('ticket', { showTeamTasksToVisitors }))}
-        <p>{no ? 'Henvendelser vises som oppgaver i panelet. Svar fra teamet kommer i chatten. Når support er av, blokkeres også innsending og overføring til et menneske.' : 'Requests appear as tasks in the dashboard. Replies from the team arrive in the chat. Turning support off also blocks submission and human handoff.'}</p>
+        <p>{no ? 'Forespørsler vises som oppgaver i panelet. Kunden kan følge status og lese svar under Forespørsler. Interne notater vises bare i panelet.' : 'Requests appear as tasks in the dashboard. Customers can track status and read replies in Tickets. Internal notes stay in the dashboard.'}</p>
       </>}
       {design && <>
         {pageDesign('ticket')}
         {text(no ? 'Tittel' : 'Title', flow.ticketTitle, title => patch('ticket', { title }))}
         {text(no ? 'Beskrivelse' : 'Description', flow.ticketDescription, description => patch('ticket', { description }), true)}
-        {(['ticketsLabel','submitLabel'] as const).map((key,i) => text((no ? ['Kontaktknapp','Send-knapp'] : ['Contact shortcut','Send button'])[i], settings.ticket?.[key] || ['Contact the team','Send to team'][i], value => patch('ticket', { [key]: value })))}
+        {(['ticketsLabel','submitLabel'] as const).map((key,i) => text((no ? ['Kontaktknapp','Send-knapp'] : ['Contact shortcut','Send button'])[i], settings.ticket?.[key] || ['Contact the team','Send request'][i], value => patch('ticket', { [key]: value })))}
         <p>{no ? 'Forespørselsskjemaet bruker kontaktfeltene fra Kontaktinfo.' : 'The request form uses the contact fields from Contact information.'}</p>
         <label className="widgetFlowField"><span>{no ? 'Visning av oppfølging' : 'Follow-up layout'}</span><select value={flow.ticketLayout} onChange={e => patch('ticket', { layout: e.target.value })}><option value="cards">{no ? 'Kort' : 'Cards'}</option><option value="compact">{no ? 'Kompakt liste' : 'Compact list'}</option></select></label>
       </>}

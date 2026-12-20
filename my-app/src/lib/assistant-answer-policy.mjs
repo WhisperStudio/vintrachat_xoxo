@@ -7,12 +7,13 @@ export function isHumanSupportRequest(message, keywords = [], history = []) {
   if (/\b(?:ikke|nei|don't|do not|no thanks)\b/i.test(text)) return false;
   if (/(?:ring meg|kontakt meg|call me|contact me|email me|send meg en e-?post)/i.test(text)) return true;
   if (isContactDetailsRequest(text)) return false;
+  if (/^(?:kundeservice|kundesupport|menneskelig hjelp|customer service|live chat)(?: takk)?[.!?\s]*$/i.test(text)) return true;
   if (/^(?:ja(?: takk)?|gjerne|yes(?: please)?|sure|ok(?:ay)?)[!.\s]*$/i.test(text)) {
     const last = [...history].reverse().find(item => item.role === 'assistant');
     return Boolean(last && /(?:vil du|ønsker du|would you like|shall I).{0,100}(?:menneske|team|support|human|agent)/i.test(last.text));
   }
   if (/^(?:(?:jeg )?(?:ønsker|trenger|vil ha)|kan jeg få)?\s*(?:(?:et|en|a) )?(?:menneske|medarbeider|kundebehandler|human|agent)(?: takk)?[.!?\s]*$/i.test(text)) return true;
-  if (/(?:snakke|prate|koble|overfør|sett meg|talk|speak|connect|transfer).{0,65}(?:person|menneske|medarbeider|kundebehandler|ansatt|team|support|human|agent|representative)/i.test(text)) return true;
+  if (/(?:snakke|prate|koble|overfør|sett meg|talk|speak|connect|transfer).{0,65}(?:person|menneske|medarbeider|kundebehandler|ansatt|team|kundeservice|kundesupport|support|human|agent|representative)/i.test(text)) return true;
   if (/^(?:jeg\s+)?(?:ønsker|trenger|vil ha)\s+(?:menneskelig (?:hjelp|support)|support)(?:[.!?\s]|$)/i.test(text) || /^i\s+(?:want|need)\s+(?:a\s+)?(?:human|agent|representative)(?:[.!?\s]|$)/i.test(text)) return true;
   return keywords.some(keyword => keyword.trim() && text.toLowerCase() === keyword.trim().toLowerCase());
 }

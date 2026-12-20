@@ -8,6 +8,7 @@ import AdminDropdown from './AdminDropdown'
 import { useAuth } from '@/context/AuthContext'
 import {
   addSupportTaskComment,
+  replyToVisitorTask,
   createSupportTask,
   deleteSupportTask,
   getSupportChats,
@@ -89,6 +90,53 @@ function getInitials(label: string) {
   const parts = clean.split(/\s+/).filter(Boolean)
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0] || ''}${parts[1][0] || ''}`.toUpperCase()
+}
+
+function VisitorReplies({ task, no, refresh }: { task: SupportTask; no: boolean; refresh: () => Promise<void> }) {
+  const [message, setMessage] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState(false)
+  const send = async () => {
+    if (!message.trim() || sending) return
+    setSending(true)
+    setError(false)
+    try {
+      await replyToVisitorTask(task.businessId, task.id, message)
+      setMessage('')
+      await refresh().catch(() => {}) // The panel also refreshes periodically.
+    } catch {
+      setError(true)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <section className="adminTaskFold">
+      <div className="adminTaskFoldBody">
+        <strong>{no ? 'Samtale med kunden' : 'Customer conversation'} #{task.id.slice(-8).toUpperCase()}</strong>
+        {task.publicReplies?.map(reply => (
+          <article key={reply.id} className="adminTaskCommentItem">
+            <div>
+              <strong>{reply.role === 'visitor' ? task.visitorName : no ? 'Kundeservice' : 'Support'}</strong>
+              <span>{formatDate(reply.createdAt)}</span>
+            </div>
+            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reply.text}</p>
+          </article>
+        ))}
+        {task.status !== 'done' && <div className="adminTaskCommentComposer">
+          <textarea value={message} rows={3} maxLength={5000} disabled={sending}
+            onChange={event => setMessage(event.target.value)}
+            aria-label={no ? 'Svar til kunden' : 'Reply to customer'}
+            placeholder={no ? 'Kunden ser svaret under Forespørsler i chatten.' : 'Your reply appears in the customer’s Tickets tab.'} />
+          <button type="button" className="primaryBtn adminSendButton" onClick={send} disabled={sending || !message.trim()}>
+            {sending ? '…' : no ? 'Send til kunden' : 'Send to customer'}
+          </button>
+        </div>}
+        {error && <p role="alert">{no ? 'Kunne ikke sende svaret. Prøv igjen.' : 'Could not send your reply. Please try again.'}</p>}
+      </div>
+    </section>
+  )
 }
 
 export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId }: { selectedWidgetKey?: string; initialTaskId?: string }) {
@@ -185,8 +233,8 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
     })
 
     return nextTasks.sort((a, b) => {
-      const aTime = new Date(a.createdAt).getTime()
-      const bTime = new Date(b.createdAt).getTime()
+      const aTime = new Date(a.updatedAt || a.createdAt).getTime()
+      const bTime = new Date(b.updatedAt || b.createdAt).getTime()
       return filters.sortBy === 'newest' ? bTime - aTime : aTime - bTime
     })
   }, [filters.categoryId, filters.priority, filters.sortBy, filters.status, tasks, selectedWidgetKey])
@@ -763,11 +811,12 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
                         {taskStatusLabels[task.status]}
                       </span>
                       <span className="taskCategoryChip">{task.categoryName}</span>
+                      {task.createdBy === 'widget' && <span className="taskCategoryChip">#{task.id.slice(-8).toUpperCase()}</span>}
                     </div>
 
                     <p className="adminTaskCardPreview">{task.description}</p>
                     <div className="adminTaskCardFooter">
-                      <span>{formatDate(task.createdAt)}</span>
+                      <span>{formatDate(task.updatedAt || task.createdAt)}</span>
                       <span>{task.comments?.length || 0} {text.notes}</span>
                     </div>
                   </button>
@@ -891,7 +940,7 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
                 <div className="adminTaskDetailHeader">
                   <div>
                     <h2>{selectedTask.title}</h2>
-                    <p className="adminTaskDetailNote">{selectedTask.description}</p>
+                    <p className="adminTaskDetailNote" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{selectedTask.description}</p>
                   </div>
                   <div className="adminTaskDetailHeaderActions">
                     <button
@@ -904,6 +953,8 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
                     </button>
                   </div>
                 </div>
+
+                {selectedTask.createdBy === 'widget' && <VisitorReplies key={selectedTask.id} task={selectedTask} no={no} refresh={refresh} />}
 
                 <details className="adminTaskFold">
                   <summary>
@@ -934,7 +985,7 @@ export default function AdminTasksPanel({ selectedWidgetKey = '', initialTaskId 
 
                 <details className="adminTaskFold">
                   <summary>
-                    <span>{text.comments}</span>
+                    <span>{no ? 'Interne notater' : 'Internal notes'}</span>
                     <span>{selectedTask.comments?.length || 0} {text.notes}</span>
                   </summary>
                   <div className="adminTaskFoldBody">
