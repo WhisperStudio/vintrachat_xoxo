@@ -1,12 +1,29 @@
-.vintraHostLeftHand { transform-origin: 76px 135px; }
-.vintraHost[data-expression='happy'] .vintraHostLeftHand,
-.vintraHost[data-expression='guiding'] .vintraHostLeftHand,
-.vintraHost[data-expression='celebrating'] .vintraHostLeftHand { animation: vintraLeftWave 6s ease-in-out infinite; }
-@keyframes vintraLeftWave {
-  0%, 15%, 45%, 100% { transform: rotate(0); }
-  24%, 36% { transform: rotate(-12deg); }
-  30% { transform: rotate(7deg); }
+@property --vintra-wave-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
 }
+.vintraHostLeftHand { transform-origin: 80px 136px; transition: transform 650ms ease; }
+.vintraHostRightHand { transform-origin: 170px 136px; transition: transform 650ms ease; }
+.vintraHostHead { transform-origin: 125px 115px; transition: transform 650ms ease; }
+.vintraHost[data-pose='present'] .vintraHostRightHand { transform: rotate(-24deg); }
+.vintraHost[data-expression='curious'] .vintraHostHead { transform: rotate(-5deg); }
+.vintraHost[data-expression='attentive'] .vintraHostHead { animation: vintraNod 1.4s ease-in-out 1; }
+.vintraHost[data-pose='wave'] { animation: vintraGreeting 6s ease-in-out infinite; }
+.vintraHostWaveArm { transform-origin: 76px 135px; transform: rotate(var(--vintra-wave-angle, 0deg)); }
+.vintraHost[data-pose='celebrate'] .vintraHostLeftHand { animation: vintraCelebrate 1.8s ease-in-out 1 forwards; }
+.vintraHostWaveMarks { animation: vintraWaveMarks 6s ease infinite; }
+@keyframes vintraGreeting {
+  0%, 15%, 55%, 100% { --vintra-wave-angle: 0deg; }
+  24%, 42% { --vintra-wave-angle: -12deg; }
+  33% { --vintra-wave-angle: 7deg; }
+}
+@keyframes vintraCelebrate { 0%, 100% { transform: rotate(0deg); } 35%, 60% { transform: rotate(85deg); } }
+@keyframes vintraNod { 0%, 100% { transform: rotate(0); } 45% { transform: translateY(3px) rotate(3deg); } }
+@keyframes vintraWaveMarks { 0%, 15%, 55%, 100% { opacity: 0; } 24%, 42% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .vintraHost .vintraHostLeftHand { animation: none; }
+  .vintraHost, .vintraHost *, .vintraHost .vintraHostLeftHand { animation: none !important; transition: none; }
+  .vintraHost[data-pose='wave'] .vintraHostLeftHand,
+  .vintraHost[data-pose='celebrate'] .vintraHostLeftHand { transform: rotate(0deg); }
+  .vintraHostWaveMarks { display: none; }
 }

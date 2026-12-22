@@ -27,6 +27,12 @@ import {
 } from 'react-icons/fi'
 import { useAuth } from '@/context/AuthContext'
 import { useVintraAccess } from '@/lib/use-vintra-access'
+import AdminFeedbackPanel from '../admin/components/AdminFeedbackPanel'
+import ReviewAlerts from '../admin/components/ReviewAlerts'
+import { useReviewInbox, type ReviewSource } from '../admin/components/use-review-inbox'
+import { getWorkspaceFeatures } from '@/lib/workspace-onboarding.mjs'
+import { useVintraLanguage } from '@/lib/i18n'
+import { FiStar } from 'react-icons/fi'
 
 type VintraUser = {
   id: string
@@ -222,9 +228,10 @@ function changedSettings(widget: SetupWidget, draft: DraftState) {
   return { ...profile, assistantConfig, revision: widget.revision, widgetId: widget.id }
 }
 
-type VintraTab = 'errors' | 'overview' | 'businesses' | 'cloudflare' | 'database'
+type VintraTab = 'errors' | 'overview' | 'businesses' | 'cloudflare' | 'database' | 'feedback'
 
 const TAB_LABELS: Array<{ id: VintraTab; label: string; icon: ReactElement }> = [
+  { id: 'feedback', label: 'Anmeldelser', icon: <FiStar/> },
   { id: 'businesses', label: 'Kunder', icon: <FiUsers /> },
   { id: 'overview', label: 'Oversikt', icon: <FiBarChart2 /> },
   { id: 'errors', label: 'Feilanalyse', icon: <FiActivity /> },
@@ -514,7 +521,7 @@ function PlanEditor({ setup, name, busy, change }: { setup: Setup; name: string;
 
 function planLabel(plan: string) { return PLAN_OPTIONS.find(p => p.value === plan)?.label || plan }
 
-export default function VintraAdminClient({ embedded = false }: { embedded?: boolean }) {
+export default function VintraAdminClient({ embedded = false, reviewInbox: providedInbox }: { embedded?: boolean; reviewInbox?: ReturnType<typeof useReviewInbox> }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const [season, setSeason] = useState<SiteSeason>('standard')
   const [seasonSaving, setSeasonSaving] = useState(false)
@@ -526,7 +533,11 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
     window.addEventListener('storage', sync)
     return () => { window.removeEventListener(APP_THEME_EVENT, sync); window.removeEventListener('storage', sync) }
   }, [])
-  const { firebaseUser, loading, logout } = useAuth()
+  const { firebaseUser, business, dbUser, loading, logout } = useAuth()
+  const { language } = useVintraLanguage()
+  const [reviewSource, setReviewSource] = useState<ReviewSource>('platform')
+  const ownWidget = business?.chatWidgets?.find(widget => widget.widgetKey === business.activeChatWidgetKey) || business?.chatWidgets?.[0]
+  const ownReviewsEnabled = getWorkspaceFeatures(ownWidget).reviews
   const router = useRouter()
   const [summary, setSummary] = useState<VintraSummary | null>(null)
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(null)
@@ -544,6 +555,8 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
 
   const vintraFetch = useVintraFetch(firebaseUser)
   const isAllowed = useVintraAccess(firebaseUser)
+  const localInbox = useReviewInbox({ businessId: dbUser?.businessId, widgetKey: ownWidget?.widgetKey || '', reviewsEnabled: !embedded && ownReviewsEnabled, vintraAccess: !embedded && isAllowed === true })
+  const reviewInbox = providedInbox || localInbox
 
   useEffect(() => {
     let active = true
@@ -974,7 +987,7 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
       </section>
 
       <nav className="vintraAdminTabs" aria-label="Vintra admin sections">
-        {TAB_LABELS.map((tab) => (
+        {TAB_LABELS.filter(tab => !embedded || tab.id !== 'feedback').map((tab) => (
           <button
             key={tab.id}
             type="button"
@@ -985,11 +998,14 @@ export default function VintraAdminClient({ embedded = false }: { embedded?: boo
           >
             {tab.icon}
             <span>{tab.label}</span>
+            {tab.id === 'feedback' && reviewInbox.widgetUnread + reviewInbox.platformUnread > 0 && <b className="feedbackNewBadge">{reviewInbox.widgetUnread + reviewInbox.platformUnread}</b>}
           </button>
         ))}
       </nav>
 
-      {activeTab !== 'businesses' && <section className="vintraAdminStats">
+      {activeTab === 'feedback' && <AdminFeedbackPanel selectedWidgetKey={ownWidget?.widgetKey || ''} showReviews={ownReviewsEnabled} vintraAccess inbox={reviewInbox} source={reviewSource} onSourceChange={setReviewSource}/>}
+      {!embedded && <ReviewAlerts key={firebaseUser.uid} widgetEntries={reviewInbox.widgetEntries} platformEntries={reviewInbox.platformEntries} no={language === 'no'} onOpen={source => { if (mayDiscard()) { setReviewSource(source); setActiveTab('feedback') } }}/>}
+      {activeTab !== 'businesses' && activeTab !== 'feedback' && <section className="vintraAdminStats">
         <SummaryStat icon={<FiDatabase />} label="Businesses" value={summary?.totals.businesses ?? 0} />
         <SummaryStat icon={<FiUsers />} label="Users" value={summary?.totals.users ?? 0} />
         <SummaryStat icon={<FiActivity />} label="Chats" value={summary?.totals.chats ?? 0} />

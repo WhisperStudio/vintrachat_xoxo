@@ -1,4 +1,5 @@
 'use client'
+import type { WidgetFontId } from '@/lib/widget-fonts'
 
 import { cloudflareSettings } from '@/lib/cloudflare-models.mjs'
 import AccountStudioGuide from '@/components/chat/AccountStudioGuide'
@@ -287,6 +288,7 @@ type InputsState = {
     showTitle: boolean
   }
   bodyStyle: {
+    fontFamily?: WidgetFontId
     messageCornerStyle?: 'rounded' | 'square'
     messageBorderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
     borderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
@@ -721,7 +723,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
     { key: 'bubble', label: builderExtraText.sidebar.chatButton, eyebrow: builderExtraText.sidebar.launcher, icon: FiMessageCircle, group: 'appearance' },
     { key: 'colorTheme', label: builderExtraText.sidebar.colors, eyebrow: builderExtraText.sidebar.theme, icon: FiDroplet, group: 'appearance' },
     { key: 'header', label: builderExtraText.sidebar.chatTopBar, eyebrow: builderExtraText.sidebar.header, icon: FiLayout, group: 'appearance' },
-    { key: 'body', label: builderExtraText.sidebar.chatMessages, eyebrow: builderExtraText.sidebar.messages, icon: FiMessageSquare, group: 'content' },
+    { key: 'body', label: no ? 'Meldinger og skrift' : 'Messages and font', eyebrow: builderExtraText.sidebar.messages, icon: FiMessageSquare, group: 'content' },
     { key: 'footer', label: builderExtraText.sidebar.messageBox, eyebrow: builderExtraText.sidebar.input, icon: FiSend, group: 'content' },
     { key: 'contact', label: no ? 'Kontaktskjema' : 'Contact form', eyebrow: no ? 'SKJEMA' : 'FORM', icon: FiPhone, group: 'content' },
     { key: 'reviews', label: no ? 'Anmeldelser' : 'Reviews', eyebrow: no ? 'TILBAKEMELDING' : 'FEEDBACK', icon: FiCheck, group: 'content' },
@@ -1244,7 +1246,7 @@ export default function ChatWidgetBuilder({ embedded = false, widgetKey, onWidge
       {!embedded && !signedIn && <Header />}
     <div className={embedded ? "chatbuilder-page workspaceEmbeddedBuilder" : "chatbuilder-page"}>
       {!embedded && signedIn && <header className="studioHeader">
-        <Link href="/" className="studioBrand"><img src="/image/logo.png" width="32" height="32" alt="" /><strong>Vintra</strong><span>Widget studio</span></Link>
+        <Link href="/" className="studioBrand"><img src="/image/logo.svg" width="32" height="32" alt="" /><strong>Vintra</strong><span>Widget studio</span></Link>
         <div className="studioHeaderTools">
           <select aria-label={no ? 'Språk' : 'Language'} value={language} onChange={(event) => setLanguage(event.target.value as 'no' | 'en')}><option value="no">Norsk</option><option value="en">English</option></select>
           <button type="button" className="studioTheme" aria-label={no ? 'Bytt lys og mørk modus' : 'Switch light and dark mode'} onClick={() => writeAppThemePreference(resolveAppThemePreference() === 'dark' ? 'light' : 'dark')}><FiMoon className="studioMoon" aria-hidden="true" /><FiSun className="studioSun" aria-hidden="true" /></button>

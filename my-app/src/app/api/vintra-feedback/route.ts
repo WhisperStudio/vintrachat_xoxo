@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Logg inn på nytt.' }, { status: 401 })
   }
+  if (!actor.email_verified) return NextResponse.json({ error: 'Bekreft e-postadressen din først.' }, { status: 403 })
 
   let raw: string
   try {
@@ -70,6 +71,10 @@ export async function POST(req: NextRequest) {
       userId: actor.uid,
       userName: actor.name || null,
       userEmail: actor.email || null,
+      source: 'admin',
+      contactName: submission.contactName || actor.name || '',
+      contactEmail: submission.contactEmail || actor.email || '',
+      seenAt: null,
       createdAt: FieldValue.serverTimestamp(),
     })
 

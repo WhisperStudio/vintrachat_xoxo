@@ -38,7 +38,7 @@ export default function StoryWidget({ language, step, onOpen, onClose }: {
       footerStyle={{ showSendButton: true, borderType: 'none', cornerStyle: 'rounded', shadowType: 'none', inputStyle: 'rounded', showPlaceholder: true }}
       assistantIcons={{ launcherIcon: 'FiMessageCircle', avatarIcon: 'FiMessageCircle', sendIcon: 'FiSend', closeIcon: 'FiX' }}
       appearance={{ openAnimation: 'fade', sentAnimation: 'slide', receivedAnimation: 'fade', glassLookEnabled: false }}
-      customBranding={{ title: 'VintraChat', description: no ? 'Fjord Studio · Vi hjelper deg videre' : 'Fjord Studio · Here to help', logo: '/image/logo.png' }}
+      customBranding={{ title: 'VintraChat', description: no ? 'Fjord Studio · Vi hjelper deg videre' : 'Fjord Studio · Here to help', logo: '/image/logo.svg' }}
       settings={{ autoOpen: false, delayMs: 0 }}
       openOverride={step > 0}
       onToggleOpen={() => {}}

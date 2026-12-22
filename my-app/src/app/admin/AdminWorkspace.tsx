@@ -35,6 +35,9 @@ import AdminDropdown from './components/AdminDropdown'
 import AdminAnalyticsPanel from './components/AdminAnalyticsPanel'
 import AdminChatsPanel from './components/AdminChatsPanel'
 import AdminFeedbackPanel from './components/AdminFeedbackPanel'
+import VintraFeedbackDialog from './components/VintraFeedbackDialog'
+import ReviewAlerts from './components/ReviewAlerts'
+import { useReviewInbox, type ReviewSource } from './components/use-review-inbox'
 import AdminUserManagementPanel from './components/AdminUserManagementPanel'
 import AdminTasksPanel from './components/AdminTasksPanel'
 import WidgetAdminPanel from './widget/page'
@@ -80,6 +83,8 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
   const text = businessAdminI18n[language]
   const [adminTheme, setAdminTheme] = useState<AdminAppearanceTheme>('light')
   const [activeTab, setActiveTab] = useState<AdminTab>('overview')
+  const [feedbackDialogOpen, setFeedbackDialogOpen] = useState(false)
+  const [reviewSource, setReviewSource] = useState<ReviewSource>(searchParams.get('source') === 'platform' ? 'platform' : 'widget')
   const [selectedItemId, setSelectedItemId] = useState<string | undefined>()
   const sidebarRef = useRef<HTMLElement | null>(null)
   const adminHeaderRef = useRef<HTMLDivElement | null>(null)
@@ -129,6 +134,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
     widgetList[0] ||
     null
   const features = getWorkspaceFeatures(selectedWidget)
+  const reviewInbox = useReviewInbox({ businessId: dbUser?.businessId, widgetKey: selectedWidget?.widgetKey || '', reviewsEnabled: features.reviews, vintraAccess: vintraAccess === true })
   const visibleTabs = useMemo(() => {
     if (!dbUser) {
       return ['overview'] as AdminTab[]
@@ -373,6 +379,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
       className={activeTab === tab ? 'sideActive' : ''}
       aria-current={activeTab === tab ? 'page' : undefined}>
       <Icon aria-hidden="true" /><span>{label}</span>
+      {tab === 'feedback' && reviewInbox.widgetUnread + reviewInbox.platformUnread > 0 && <b className="adminReviewCount" aria-label={`${reviewInbox.widgetUnread + reviewInbox.platformUnread} ${no ? 'uleste' : 'unread'}`}>{reviewInbox.widgetUnread + reviewInbox.platformUnread}</b>}
       {activeTab === tab && <span className="adminNavDot" aria-hidden="true" />}
     </button>
   }
@@ -387,7 +394,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
           <aside id="admin-navigation" className={`adminSidebar ${sidebarCollapsed ? 'adminSidebarCollapsed' : ''}`} ref={sidebarRef}>
             <div className="adminSidebarHeader">
               <Link href="/" className="adminSidebarBrand" aria-label="Vintra Nordic">
-                <span className="adminBrandMark"><img src="/image/logo.png" width="36" height="36" alt="" aria-hidden="true" /></span>
+                <span className="adminBrandMark"><img src="/image/logo.svg" width="36" height="36" alt="" aria-hidden="true" /></span>
                 <span className="adminSidebarBrandCopy"><strong>vintra<span>®</span></strong><small>NORDIC</small></span>
               </Link>
               <button type="button" className="adminSidebarCollapseToggle" onClick={() => setSidebarCollapsed(current => !current)}
@@ -426,6 +433,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
               </div>
             </nav>
             <div className="adminSidebarBottom">
+              <button type="button" className="adminSidebarHelp" onClick={() => { setFeedbackDialogOpen(true); setMobileNavOpen(false) }} title={no ? 'Gi tilbakemelding' : 'Leave a review'}><FiStar aria-hidden="true"/><span>{no ? 'Gi tilbakemelding' : 'Leave a review'}</span><FiArrowUpRight aria-hidden="true"/></button>
               <button className="adminSidebarHelp" onClick={openTutorial} title={text.overview.tutorial}><FiHelpCircle /><span>{text.overview.tutorial}</span><FiArrowUpRight /></button>
               <div className="adminProfile">
                 <span className="adminProfileAvatar">{(dbUser.displayName || dbUser.email).slice(0, 2).toUpperCase()}</span>
@@ -496,6 +504,9 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
                 selectedWidgetKey={resolvedWidgetKey}
                 showReviews={features.reviews}
                 vintraAccess={vintraAccess === true}
+                inbox={reviewInbox}
+                source={reviewSource}
+                onSourceChange={setReviewSource}
               />
             </div>
           )}
@@ -508,7 +519,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
           {activeTab === 'websites' && <WebsiteConstructionCover embedded />}
           {activeTab === 'subscriptions' && <PricingClient configured={billingConfigured} testMode={billingTestMode} embedded />}
-          {activeTab === 'vintra' && vintraAccess && <VintraAdminClient embedded />}
+          {activeTab === 'vintra' && vintraAccess && <VintraAdminClient embedded reviewInbox={reviewInbox} />}
 
           {activeTab === 'widgets' && (
             <div ref={widgetsPanelRef}>
@@ -610,6 +621,8 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
           </section>
         </div>
 
+        <ReviewAlerts key={firebaseUser?.uid + ':' + dbUser.businessId} widgetEntries={reviewInbox.widgetEntries} platformEntries={reviewInbox.platformEntries} no={no} onOpen={source => { setReviewSource(source); handleSidebarTabClick('feedback') }}/>
+        {feedbackDialogOpen && <VintraFeedbackDialog onClose={() => setFeedbackDialogOpen(false)}/>}
       </main>
     </>
   )

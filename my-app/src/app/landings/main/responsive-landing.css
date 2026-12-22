@@ -139,3 +139,21 @@
   html.vintra-story-scroll { scroll-snap-type: none; }
   .storyChapter[data-active='true'] .storyStaticPreview { animation: none; }
 }
+
+/* Keep the presenter beside its explanation, with room to read its gestures. */
+.storyChapterGuide { display: none; }
+.storyHostCaption .storyGuideFigure svg, .storyChapterGuide .storyGuideFigure svg { aspect-ratio: 1; height: auto; filter: drop-shadow(0 8px 12px #132a3a12); }
+.storyVisual .storyHostWords small { font-size: 10px; }
+@media (min-width: 901px) and (max-height: 780px) {
+  .storyVisual .storyHostCaption { grid-template-columns: 104px 1fr; min-height: 104px; padding: 8px 14px; }
+}
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
+  .storyChapterGuide { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 12px; margin-top: 20px; padding: 10px 12px; border: 1px solid var(--brand-border); border-radius: 16px; background: var(--brand-surface); }
+  .storyChapterGuide .storyGuideFigure { opacity: 1; transform: none; animation: none; }
+  .storyChapterGuide .storyHostWords { padding-left: 12px; animation: none; }
+  .storyChapterGuide .storyHostWords small { display: block; font-size: 10px; }
+  .storyChapterGuide .storyHostWords p { font-size: 13px; line-height: 1.6; margin-top: 6px; }
+}
+@media (max-width: 380px) {
+  .storyChapterGuide { grid-template-columns: 88px minmax(0, 1fr); gap: 8px; padding: 8px; }
+}

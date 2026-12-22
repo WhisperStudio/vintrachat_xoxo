@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
     styledComponents: true,
   },
   devIndicators: false,
+  async headers() {
+    return [{ source: '/fonts/:path*', headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }] }]
+  },
   turbopack: {
     root: projectRoot,
   },

@@ -1,4 +1,6 @@
 'use client'
+import type { WidgetFontId } from '@/lib/widget-fonts'
+import { getWidgetFont } from '@/lib/widget-fonts'
 import VintraHost from '@/svgs/VintraHost'
 import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import WidgetLanguagePicker from '@/components/chat/WidgetLanguagePicker'
@@ -65,6 +67,7 @@ interface WidgetPreviewProps {
     showTitle: boolean
   }
   bodyStyle: {
+    fontFamily?: WidgetFontId
     messageCornerStyle?: 'rounded' | 'square'
     messageBorderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
     borderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
@@ -853,7 +856,8 @@ export default function WidgetPreview({
     appearance?.glassLookEnabled ? 'theme-glass-look' : ''
   )
   const useLiquidGlassControls = Boolean(appearance?.glassLookEnabled)
-  const themeVars = getWidgetThemeStyle(colorTheme)
+  const fontFamily = getWidgetFont(bodyStyle.fontFamily).family
+  const themeVars = { ...getWidgetThemeStyle(colorTheme), '--widget-font': fontFamily, fontFamily }
   const headerCornerStyle = resolveCornerStyle(headerStyle)
   const headerShowBorder = resolveShowBorder(headerStyle)
   const footerCornerStyle = resolveCornerStyle(footerStyle)

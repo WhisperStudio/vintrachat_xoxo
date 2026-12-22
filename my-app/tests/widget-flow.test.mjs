@@ -75,9 +75,9 @@ function exportedScript() {
     launcherConfig: {}, widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
     getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
-    widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery,
+    widgetFontStyles: '', widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery,
     getBuiltinWidgetTranslations, getWidgetPageStyle, resolveWidgetFlow, showWidgetSupportShortcut, validateWidgetContact, getContextualWidgetSuggestions,
-    ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
+    ...loadFunctions('../src/lib/widget-fonts.ts'), ...loadFunctions('../src/lib/conversation-cards.ts'), ...loadFunctions('../src/lib/widget-motion.ts'), ...loadFunctions('../src/lib/surface-design.ts'), ...loadFunctions('../src/lib/launcher-design.ts'),
   });
 }
 
@@ -96,13 +96,14 @@ function installedFunctions(...names) {
 test('launcher appears before authorization, obeys visibility rules and never renders messages while waiting', () => {
   const state = { config: { position: 'bottom-left', visibility: { hideOnPaths: ['/private/*'] } } };
   const location = { pathname: '/private/account' };
-  const mount = {};
+  const mount = { style: { setProperty() {} } };
   let markup;
   const render = vm.runInNewContext(`${installedFunctions('render', 'shouldShowForCurrentLocation', 'matchesVisibilityRule',
     'normalizeVisibilityPathRule', 'getCurrentPathname', 'getPosition', 'getThemeName', 'getAppearance',
     'classes', 'getOrbStyle', 'renderIconSlot', 'getInterfaceIcon', 'getWidgetInterfaceIcons',
     'getAssistantWidgetIcons', 'getAssistantConfig')}\nrender`, {
     state, mount, window: { location }, THEME_VARS_BY_NAME: {}, THEME_CLASS_BY_NAME: {}, icons: { chat: 'icon' },
+    FONT_FAMILIES: { inter: 'Inter, Arial, sans-serif' },
     hideHost() { markup = ''; }, showHost() {}, applyViewportStateToMount() {},
     uiText: text => text, escapeHtml: text => text, renderConfiguredWidgetIconSlot: () => '',
     createLauncherArtwork: () => '', patchMarkup(_, html) { markup = html; },

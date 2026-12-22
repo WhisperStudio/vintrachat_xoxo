@@ -19,7 +19,7 @@ function AdminScene({ language, view }: { language: 'no' | 'en'; view: View }) {
   ]
   return <div className="exampleAdmin" data-admin-view={view}>
     <aside className="exampleAdminSidebar">
-      <div className="exampleAdminBrand"><img src="/image/logo.png" width="25" height="25" alt=""/><strong>vintra<small>NORDIC</small></strong></div>
+      <div className="exampleAdminBrand"><img src="/image/logo.svg" width="25" height="25" alt=""/><strong>vintra<small>NORDIC</small></strong></div>
       <div className="exampleAdminBusiness"><span>F</span><div><strong>Fjord Studio</strong><small>{no ? 'Din bedrift' : 'Your business'}</small></div></div>
       <div className="exampleAdminNavHome"><LandingArrow direction="right" className="landingArrowBack"/><span>{no ? 'Gå til hovedsiden' : 'Go to homepage'}</span></div>
       {groups.map(group => <div className="exampleAdminNavGroup" key={group.title}><small>{group.title}</small>{group.items.map(item => <div className="exampleAdminNavItem" data-current={view === item.id} key={item.id}><item.icon/><span>{item.label}</span></div>)}</div>)}

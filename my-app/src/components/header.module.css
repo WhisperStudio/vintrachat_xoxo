@@ -6,7 +6,7 @@
   color: var(--brand-text);
   background: var(--brand-surface);
   border-bottom: 1px solid var(--brand-border);
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font-site);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -.015em;
@@ -45,6 +45,10 @@
 }
 
 .brand img {
+  width: 42px;
+  height: auto;
+  aspect-ratio: 1;
+  flex-shrink: 0;
   object-fit: contain;
   margin-left: -2px;
 }
@@ -226,7 +230,7 @@
   .header { --bar-height: 66px; }
   .bar { gap: 12px; }
   .brand { gap: 6px; font-size: 25px; }
-  .brand img { width: 35px; height: 32px; }
+  .brand img { width: 35px; }
   .brand, .widget { margin-right: auto; }
 
   .signup {

@@ -36,7 +36,7 @@ export default function StoryMountain() {
           <path className="mountainFootContour mountainFootContour--lower" d="M30 680 C108 662 171 674 235 680 C298 652 358 659 417 673 C478 649 537 653 596 674 C657 657 717 667 776 680 C842 663 910 675 976 670" />
 
         </svg>
-        <svg className="storyMountainTrees storyMountainTrees--left" viewBox="0 0 180 190" aria-hidden="true"><SpruceTree x={46} y={12} scale={1.1}/><SpruceTree x={131} y={49} scale={.82}/></svg>
-        <svg className="storyMountainTrees storyMountainTrees--right" viewBox="0 0 180 190" aria-hidden="true"><SpruceTree x={47} y={12} scale={1.1}/><SpruceTree x={132} y={49} scale={.82}/></svg>
+        <svg className="storyMountainTrees storyMountainTrees--left" width="210" height="190" viewBox="0 0 210 190" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><SpruceTree x={54} y={12} scale={1.1} widthScale={1.3}/><SpruceTree x={156} y={49} scale={.82} widthScale={1.3}/></svg>
+        <svg className="storyMountainTrees storyMountainTrees--right" width="210" height="190" viewBox="0 0 210 190" preserveAspectRatio="xMidYMax meet" aria-hidden="true"><SpruceTree x={54} y={12} scale={1.1} widthScale={1.3}/><SpruceTree x={156} y={49} scale={.82} widthScale={1.3}/></svg>
         </>)
 }

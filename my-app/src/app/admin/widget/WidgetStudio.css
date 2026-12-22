@@ -46,23 +46,46 @@
 @media (max-width: 800px) { .widgetInstallSteps { grid-template-columns: 1fr; gap: 20px; } }
 .widgetInstallHelp { background-image: url('/images/quiet-arcs.svg'); background-size: 190px; background-position: right -65px bottom -100px; background-repeat: no-repeat; }
 
-.widgetStudioEmpty { text-align: center; align-items: center; padding: clamp(28px, 5vw, 60px); }
-.widgetStudioEmpty > svg { width: 132px; height: 132px; }
-.widgetStudioEmpty > p { max-width: 56ch; }
-.widgetStudioCreateForm { width: 100%; display: grid; gap: 20px; text-align: left; }
-.widgetStudioCreateForm fieldset { display: grid; gap: 12px; border: 1px solid var(--admin-border); padding: 20px; border-radius: 12px; }
-.widgetStudioPresetOption { display: flex; gap: 12px; align-items: center; cursor: pointer; font-size: 14px; line-height: 1.6; }
+.widgetStudioEmpty { width: 100%; max-width: 880px; margin-inline: auto; text-align: center; align-items: center; justify-items: center; gap: 30px; padding: clamp(24px, 4vw, 48px); }
+.widgetStudioEmptyIntro { display: grid; justify-items: center; gap: 12px; width: 100%; max-width: 500px; }
+.widgetStudioEmptyIntro > svg { display: block; width: 112px; height: 112px; }
+.widgetStudioEmptyIntro > h2 { margin: 0; font-size: clamp(23px, 2.4vw, 28px); line-height: 1.25; letter-spacing: -.03em; }
+.widgetStudioEmptyIntro > p { margin: 0; max-width: 46ch; font-size: 14px; line-height: 1.75; color: var(--admin-muted, var(--app-muted)); }
+.widgetStudioEmpty > .widgetStudioActions { justify-content: center; }
+.widgetStudioEmpty > .widgetStudioCreateForm { max-width: 640px; }
+.widgetStudioCreateForm { width: 100%; max-width: 640px; min-width: 0; margin-inline: auto; display: grid; gap: 26px; text-align: left; }
+.widgetStudioCreateForm .widgetCreateChoices { display: grid; gap: 10px; min-width: 0; margin: 0; border: 0; padding: 0; }
+.widgetCreateChoices legend { margin-bottom: 14px; padding: 0; }
+.widgetCreateStepHeading { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 650; line-height: 1.5; }
+.widgetCreateStep { display: inline-grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; border: 1px solid var(--admin-border); border-radius: 50%; color: var(--admin-muted); font-size: 12px; }
+.widgetCreateName { display: grid; gap: 12px; min-width: 0; }
+.widgetCreateName input { width: 100%; min-width: 0; min-height: 46px; padding: 12px 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-surface); color: inherit; font: inherit; font-size: 14px; }
+.widgetStudioPresetOption { display: grid; grid-template-columns: 42px minmax(0, 1fr) 18px; gap: 14px; align-items: center; cursor: pointer; font-size: 14px; line-height: 1.6; }
 .widgetStudioPresetOption input { accent-color: var(--admin-accent); width: 18px; height: 18px; }
 
 .widgetInstallHelp a { color: var(--admin-link, #3559a5); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .widgetFlowSettings details summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
 
-.widgetStudioPresetOption { align-items: flex-start; padding: 16px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 12px; }
+.widgetStudioPresetOption { padding: 16px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 12px; }
 .widgetAdminSimple > .widgetStudioCreateForm { box-sizing: border-box; padding: clamp(18px, 3vw, 30px); border: 1px solid var(--admin-border, #cbd5e1); border-radius: 16px; background: var(--admin-surface, #fff); }
 .widgetStudioPresetOption:has(input:checked) { border-color: var(--admin-accent, #126b62); background: var(--admin-accent-soft, #e0f0e9); }
-.widgetStudioPresetOption input { flex: 0 0 auto; margin-top: 3px; }
-.widgetStudioPresetOption > span { display: grid; gap: 5px; }
-.widgetStudioPresetOption small { color: var(--admin-muted, #526579); font-size: 13px; line-height: 1.7; }
+.widgetStudioPresetOption input { flex: 0 0 auto; margin: 0; }
+.widgetCreateChoiceIcon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--admin-surface-soft); color: var(--admin-accent); }
+.widgetCreateChoiceIcon svg { width: 22px; height: 22px; }
+.widgetCreateChoiceCopy { display: grid; gap: 4px; min-width: 0; }
+.widgetCreateChoiceCopy strong { font-size: 14px; font-weight: 650; line-height: 1.5; }
+.widgetStudioPresetOption small { display: block; color: var(--admin-muted, #526579); font-size: 13px; line-height: 1.6; }
+.widgetCreateFooter { display: grid; justify-items: center; gap: 16px; text-align: center; }
+.widgetCreateFooter > p { margin: 0; font-size: 12px; line-height: 1.7; color: var(--admin-muted); }
+.widgetCreateFooter .widgetStudioActions { justify-content: center; }
+.widgetCreateFooter .widgetStudioActions button { min-width: 210px; }
+@media (max-width: 480px) {
+  .widgetStudioEmpty { padding: 24px 16px; gap: 24px; }
+  .widgetStudioPresetOption { grid-template-columns: 34px minmax(0, 1fr) 18px; gap: 10px; padding: 14px 12px; }
+  .widgetCreateChoiceIcon { width: 34px; height: 34px; border-radius: 10px; }
+  .widgetCreateChoiceIcon svg { width: 19px; height: 19px; }
+  .widgetCreateFooter .widgetStudioActions, .widgetCreateFooter .widgetStudioActions button { width: 100%; min-width: 0; }
+}
 .widgetInstallDelegate { display: flex; align-items: center; flex-wrap: wrap; gap: 20px; padding: 22px; border: 1px solid var(--admin-border, #cbd5e1); border-radius: 14px; background: var(--admin-surface-soft, #f1f5f9); }
 .widgetInstallDelegate > div { flex: 1 1 280px; }
 .widgetInstallDelegate h3 { margin: 0; font-size: 17px; }

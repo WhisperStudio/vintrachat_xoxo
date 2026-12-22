@@ -107,7 +107,7 @@ export default function Header() {
           </label>
         ) : (
           <Link className={styles.brand} href="/" aria-label={`Vintra · ${text.brandAria}`} onClick={() => setIsMenuOpen(false)}>
-            <img src="/image/logo.png" width="42" height="38" alt="" />
+            <img src="/image/logo.svg" width="42" height="42" alt="" />
             Vintra
           </Link>
         )}

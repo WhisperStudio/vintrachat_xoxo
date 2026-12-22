@@ -1,48 +1,31 @@
-export const VINTRA_FEEDBACK_CATEGORIES = Object.freeze([
-  'review',
-  'comment',
-  'bug',
-  'feature',
-  'irritation',
-  'other',
-])
+export const VINTRA_FEEDBACK_CATEGORIES = Object.freeze(['review', 'bug', 'feature', 'other'])
 
 export class VintraFeedbackValidationError extends Error {
-  constructor(message) {
-    super(message)
-    this.name = 'VintraFeedbackValidationError'
-  }
+  constructor(message) { super(message); this.name = 'VintraFeedbackValidationError' }
 }
 
-/**
- * @typedef {'review' | 'comment' | 'bug' | 'feature' | 'irritation' | 'other'} VintraFeedbackCategory
- * @typedef {{ category: VintraFeedbackCategory, message: string, rating?: number }} VintraFeedbackSubmission
- */
+/** @param {unknown} value */
+export function normalizeFeedbackCategory(value) {
+  return VINTRA_FEEDBACK_CATEGORIES.includes(value) ? value : 'other'
+}
 
-/**
- * @param {unknown} value
- * @returns {VintraFeedbackSubmission}
- */
+/** @param {unknown} value */
 export function validateVintraFeedbackSubmission(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new VintraFeedbackValidationError('Ugyldig tilbakemelding.')
-  }
-
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new VintraFeedbackValidationError('Ugyldig tilbakemelding.')
   const input = /** @type {Record<string, unknown>} */ (value)
   const category = input.category
   const message = typeof input.message === 'string' ? input.message.trim() : ''
-  if (!VINTRA_FEEDBACK_CATEGORIES.includes(category)) {
-    throw new VintraFeedbackValidationError('Velg en gyldig kategori.')
+  if (!VINTRA_FEEDBACK_CATEGORIES.includes(category)) throw new VintraFeedbackValidationError('Velg en gyldig kategori.')
+  if (!message || message.length > 3000) throw new VintraFeedbackValidationError('Skriv en melding på 1–3000 tegn.')
+  const scored = category === 'review' || category === 'other'
+  const score = scored ? input.rating : input.severity
+  if (!Number.isInteger(score) || Number(score) < 1 || Number(score) > 5) {
+    throw new VintraFeedbackValidationError(scored ? 'Velg en vurdering fra 1 til 5 stjerner.' : 'Velg et nivå fra 1 til 5.')
   }
-  if (!message || message.length > 3000) {
-    throw new VintraFeedbackValidationError('Skriv en melding på 1–3000 tegn.')
-  }
-  if (category === 'review') {
-    if (!Number.isInteger(input.rating) || Number(input.rating) < 1 || Number(input.rating) > 5) {
-      throw new VintraFeedbackValidationError('Velg en vurdering fra 1 til 5 stjerner.')
-    }
-    return { category, message, rating: Number(input.rating) }
-  }
-
-  return { category, message }
+  const contactName = typeof input.contactName === 'string' ? input.contactName.trim() : ''
+  const contactEmail = typeof input.contactEmail === 'string' ? input.contactEmail.trim() : ''
+  const contactPhone = typeof input.contactPhone === 'string' ? input.contactPhone.trim() : ''
+  if (contactName.length > 120 || contactEmail.length > 254 || contactPhone.length > 40) throw new VintraFeedbackValidationError('Kontaktinformasjonen er for lang.')
+  if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) throw new VintraFeedbackValidationError('Skriv en gyldig e-postadresse.')
+  return { category, message, ...(scored ? { rating: Number(score) } : { severity: Number(score) }), contactName, contactEmail, contactPhone }
 }

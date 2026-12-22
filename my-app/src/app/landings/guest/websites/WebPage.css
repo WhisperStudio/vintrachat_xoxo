@@ -35,7 +35,7 @@
     radial-gradient(700px 420px at 100% 0%, rgba(217, 70, 239, 0.06), transparent 55%),
     linear-gradient(180deg, var(--bg), var(--bg-2));
   color: var(--text);
-  font-family: Inter, system-ui, Segoe UI, Roboto, Arial, sans-serif;
+  font-family: var(--font-site);
 }
 
 .websiteBuilder .page-wrapper {
@@ -136,7 +136,7 @@
 }
 
 .websiteBuilder .hero-title {
-  font-family: 'Poppins', 'Segoe UI', Roboto, system-ui, sans-serif;
+  font-family: var(--font-site);
   font-size: clamp(3.2rem, 6vw, 5rem);
   font-weight: 900;
   letter-spacing: -0.035em;

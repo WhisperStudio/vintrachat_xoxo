@@ -1,3 +1,4 @@
+import type { WidgetFontId } from '@/lib/widget-fonts'
 export interface WidgetPageDesign {
   icon?: string; background?: string; textColor?: string; accentColor?: string; fieldBackground?: string; borderColor?: string; borderStyle?: 'none' | 'solid' | 'dashed' | 'double'; radius?: number; spacing?: number; fontSize?: number; buttonRadius?: number;
 }
@@ -347,6 +348,8 @@ export interface SupportTask {
 }
 
 export interface BusinessFeedback {
+  seenAt?: Date;
+  seenBy?: string;
   id: string;
   businessId: string;
   sessionId?: string;
@@ -368,6 +371,14 @@ export interface VintraFeedback {
   category: VintraFeedbackCategory;
   message: string;
   rating?: number;
+  severity?: number;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  businessId?: string;
+  source?: 'admin';
+  seenAt?: string;
+  seenBy?: string;
   userId: string;
   userName?: string;
   userEmail?: string;
@@ -434,6 +445,7 @@ export interface ChatWidgetConfig {
   };
   
   bodyStyle: {
+    fontFamily?: WidgetFontId
     messageCornerStyle?: 'rounded' | 'square'
     messageBorderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
     borderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'

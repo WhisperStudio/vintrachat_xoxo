@@ -13,3 +13,14 @@
 .vintraGuideActions button:focus-visible { outline: 3px solid var(--admin-accent, #087f73); outline-offset: 3px; }
 .vintraGuideActions button:disabled { opacity: .5; cursor: wait; }
 @media (max-width: 600px) { .vintraGuide { align-items: flex-start; gap: 10px; padding: 18px 14px; } .vintraGuide > svg { width: 58px; height: 70px; } .vintraGuideActions { margin-left: -68px; padding-top: 8px; } }
+
+.vintraGuide > svg { width: 140px; height: 140px; }
+@media (max-width: 600px) {
+  .vintraGuide { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .vintraGuide > svg { width: 96px; height: 96px; }
+  .vintraGuideCopy { display: contents; }
+  .vintraGuideCopy > small { align-self: end; }
+  .vintraGuideCopy > div[aria-live] { grid-column: 1 / -1; }
+  .vintraGuideProgress, .vintraGuideActions { grid-column: 1 / -1; }
+  .vintraGuideActions { margin-left: 0; padding-top: 0; }
+}

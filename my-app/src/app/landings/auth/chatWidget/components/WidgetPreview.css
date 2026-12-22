@@ -589,7 +589,7 @@
 .widget-preview-shell .floating-chat-preview {
   width: min(480px, calc(100% - 0.25rem));
   max-width: calc(100% - 0.25rem);
-  font-family: Inter, Arial, sans-serif;
+  font-family: var(--widget-font, Inter, Arial, sans-serif);
 }
 
 .widget-preview-shell .chat-widget.open {
@@ -636,7 +636,7 @@
   position: absolute;
   width: min(540px, calc(100% - 0.25rem));
   max-width: calc(100% - 0.25rem);
-  font-family: Inter, Arial, sans-serif;
+  font-family: var(--widget-font, Inter, Arial, sans-serif);
 }
 
 .widgetcontainer {

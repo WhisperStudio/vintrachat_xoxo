@@ -101,10 +101,11 @@ test('only enabled AI requires knowledge; optional defaults never block category
 
 test('loading and saving preserve custom design, branch facts, language and disabled options', async () => {
   const { api, context, state, writes } = harness();
-  const config = { ...api.defaultInputs, colorTheme: 'luxury', customBranding: { title: 'My salon', logo: 'https://example.test/logo.png', logoStyle: { zoom: 125, focusX: 35, focusY: 75 } }, settings: { ...api.defaultInputs.settings, reviewsEnabled: false, ticket: { mode: 'off', allowVisitorCreation: false } } };
+  const config = { ...api.defaultInputs, colorTheme: 'luxury', bodyStyle: { ...api.defaultInputs.bodyStyle, fontFamily: 'lora' }, customBranding: { title: 'My salon', logo: 'https://example.test/logo.png', logoStyle: { zoom: 125, focusX: 35, focusY: 75 } }, settings: { ...api.defaultInputs.settings, reviewsEnabled: false, ticket: { mode: 'off', allowVisitorCreation: false } } };
   const assistant = { ...api.createDefaultAssistantConfig(), enabled: true, humanSupportEnabled: false, businessProfile: { businessName: 'My salon', industry: 'Hair care' }, businessContext: 'Approved facts', localization: { enabled: true, defaultLanguage: 'no', allowedLanguages: ['no', 'en'] }, knowledgeBase: { addresses: 'West: West road 1', openingHours: 'West: Monday 09:00–17:00', contactInfo: 'West: 22334455', uploadedDocuments: [{ name: 'terms.txt', text: 'Approved terms' }] } };
   api.applyWidgetConfig(config, assistant);
   assert.equal(state.inputs.customBranding.logoStyle.zoom, 125);
+  assert.equal(state.inputs.bodyStyle.fontFamily, 'lora');
   assert.equal(state.inputs.settings.reviewsEnabled, false);
   assert.equal(state.saved, createStudioSnapshot(state.inputs, state.assistant));
   const previous = state.saved;
@@ -114,6 +115,7 @@ test('loading and saving preserve custom design, branch facts, language and disa
   assert.equal(writes[0][1], 'fixture-business');
   assert.equal(writes[0][3], 'fixture-widget');
   assert.equal(writes[0][2].colorTheme, 'modern');
+  assert.equal(writes[0][2].bodyStyle.fontFamily, 'lora');
   assert.equal(writes[0][2].settings.ticket.allowVisitorCreation, false);
   assert.equal(writes[1][2].knowledgeBase.addresses, assistant.knowledgeBase.addresses);
   assert.equal(writes[1][2].knowledgeBase.uploadedDocuments[0].text, 'Approved terms');

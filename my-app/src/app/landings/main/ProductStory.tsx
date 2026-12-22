@@ -1,7 +1,7 @@
 ﻿'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import VintraHost, { type HostExpression } from '@/svgs/VintraHost'
+import VintraHost, { type HostExpression, type HostPose } from '@/svgs/VintraHost'
 import StoryMountain from '@/svgs/StoryMountain'
 import StoryWidget from './StoryWidget'
 import StoryAdminPreview from './StoryAdminPreview'
@@ -103,6 +103,7 @@ export default function ProductStory({ language }: { language: Language }) {
   const no = language === 'no'
   const steps = chapters[language]
   const expressions: HostExpression[] = ['guiding', 'curious', 'explaining', 'attentive', 'celebrating']
+  const poses: HostPose[] = ['present', 'rest', 'rest', 'rest', 'present']
   const [active, setActive] = useState(0)
   const [guideVisible, setGuideVisible] = useState(false)
   const rootRef = useRef<HTMLElement>(null)
@@ -153,15 +154,14 @@ export default function ProductStory({ language }: { language: Language }) {
     <div className="storyMountainIntro" id="story-mountain">
       <div className="storyMountainArt" aria-hidden="true"><StoryMountain /></div>
       <div className="storyIntro">
-        <span className="storyEyebrow">{no ? 'Eksempel fra Fjord Studio' : 'Fjord Studio example'}</span>
         <h2>{no ? 'Se chatboten i aksjon.' : 'See the chatbot in action.'}</h2>
         <p>{no ? 'Følg en kunde som spør om hjelp til et lite kontor. Se hva chatboten svarer, og hvordan teamet følger opp.' : 'Follow a customer looking for help with a small office. See how the chatbot answers and how the team follows up.'}</p>
       </div>
     </div>
-    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyStaticPreview">{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} playing={active===i && guideVisible}/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'Snakk med oss om din chatbot' : 'Talk to us about your chatbot')} <LandingArrow direction="down"/></a></article>)}</div>
+    <div className="storyLayout"><div className="storyChapters">{steps.map((step,i)=><article id={'story-step-'+i} data-chapter={i} data-active={active===i} className="storyChapter" key={step.label}><span className="storyChapterNumber">0{i+1} / 05 <span>{step.label}</span></span><h2>{step.title}</h2><p>{step.body}</p><ul>{step.points.map(point=><li key={point}><span aria-hidden="true">✓</span>{point}</li>)}</ul><div className="storyChapterGuide"><div className="storyGuideFigure"><VintraHost pose={active === i ? poses[i] : "rest"} expression={active === i ? expressions[i] : "attentive"}/></div><div className="storyHostWords"><small>{no ? "VERTEN DIN" : "YOUR GUIDE"}</small><p>{step.host}</p></div></div><div className="storyStaticPreview">{i===0 ? <WebsitePreview language={language} onOpen={()=>goTo(1)}/> : i===4 ? <StoryAdminPreview language={language} playing={active===i && guideVisible}/> : <ChatPreview language={language} step={i}/>}</div><a className="storyNext" href={i < 4 ? '#story-step-'+(i+1) : '#contact'} onClick={event => { if (i < 4 && window.matchMedia('(max-width: 900px)').matches) { event.preventDefault(); goTo(i + 1) } }}>{i < 4 ? (no ? 'Neste steg' : 'Next step') : (no ? 'Snakk med oss om din chatbot' : 'Talk to us about your chatbot')} <LandingArrow direction="down"/></a></article>)}</div>
     <div className="storyVisual" data-guide-visible={guideVisible}><nav className="storySteps" aria-label={no ? 'Trinn i demonstrasjonen' : 'Demo steps'}>{steps.map((step,i)=><button type="button" key={step.label} aria-label={step.label} aria-current={active===i?'step':undefined} onClick={()=>goTo(i)}><span>0{i+1} <b>{step.label}</b></span><i/></button>)}</nav>
       <div className="storySlideHint"><span>{active + 1} / {steps.length} &middot; {steps[active].label}</span><span>{active < steps.length - 1 ? <><span className="storyDesktopHint">{no ? 'Rull videre for neste steg' : 'Scroll for the next step'}</span><span className="storyMobileHint">{no ? 'Rull videre til neste steg' : 'Scroll to the next step'}</span></> : (no ? 'Samtaler og oppgaver' : 'Chats and tasks')}</span></div>
-      <div className="storyHostCaption"><div className="storyGuideFigure" data-expression={expressions[active]}><VintraHost expression={expressions[active]}/></div><div key={active} className="storyHostWords"><small>{no ? 'VERTEN DIN' : 'YOUR GUIDE'}</small><p>{steps[active].host}</p></div></div>
+      <div className="storyHostCaption"><div className="storyGuideFigure" data-expression={expressions[active]}><VintraHost pose={poses[active]} expression={expressions[active]}/></div><div key={active} className="storyHostWords"><small>{no ? 'VERTEN DIN' : 'YOUR GUIDE'}</small><p>{steps[active].host}</p></div></div>
       <div className="storyBrowser" data-scene={active} role="region" aria-label={no ? 'Eksempel på chatbot og oppfølging' : 'Chatbot and follow-up example'}>
         <div className="storyBrowserBar"><span className="storyBrowserDots" aria-hidden="true"><i/><i/><i/></span><span>{active===4 ? 'vintra / fjord studio' : 'fjordstudio.no'}</span></div>
         <div className="storyBrowserCanvas"><div className="storyWebsiteLayer" inert><WebsitePreview language={language} onOpen={()=>goTo(1)}/></div>{active<4 && <div className="storyWidgetLayer"><StoryWidget language={language} step={active} onOpen={()=>goTo(1)} onClose={()=>goTo(0)}/></div>}{active===4 && <div className="storyAdminLayer"><StoryAdminPreview language={language} playing={guideVisible}/></div>}</div>

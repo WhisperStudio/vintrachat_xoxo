@@ -236,7 +236,7 @@ export default function InviteClient() {
           <section className="authBrandPanel">
             <div className="authBrandHeader">
               <div className="authBrandLogo">
-                <Image src="/image/logo.png" alt="Vintra logo" width={40} height={40} />
+                <Image src="/image/logo.svg" alt="Vintra logo" width={40} height={40} />
               </div>
               <div className="authBrandName">
                 <strong>Vintra</strong>
@@ -282,7 +282,7 @@ export default function InviteClient() {
         <section className="authBrandPanel">
           <div className="authBrandHeader">
             <div className="authBrandLogo">
-              <Image src="/image/logo.png" alt="Vintra logo" width={40} height={40} />
+              <Image src="/image/logo.svg" alt="Vintra logo" width={40} height={40} />
             </div>
             <div className="authBrandName">
               <strong>Vintra</strong>

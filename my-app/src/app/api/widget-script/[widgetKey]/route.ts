@@ -1,3 +1,4 @@
+import { WIDGET_FONTS } from '@/lib/widget-fonts'
 import { getWidgetChannels, normalizeChannelPlacement, safeMascotUrl } from '@/lib/widget-channels.mjs'
 import { getConversationCardAction, normalizeConversationCards } from '@/lib/conversation-cards'
 import { getBuiltinWidgetTranslations } from '@/lib/widget-builtin-translations.mjs'
@@ -165,6 +166,8 @@ const WIDGET_ICON_MARKUP_BY_KEY = Object.fromEntries(
     return [option.key, icon ? renderNodeToMarkup(icon) : '']
   })
 )
+
+const widgetFontStyles = readFileSync(join(process.cwd(), 'src/app/fonts.css'), 'utf8')
 
 const widgetStyles = `
 :host {
@@ -381,7 +384,7 @@ const widgetStyles = `
   position: fixed;
   inset: auto 24px calc(24px + env(safe-area-inset-bottom, 0px)) auto;
   z-index: 10000;
-  font-family: Inter, Arial, sans-serif;
+  font-family: var(--widget-font, Inter, Arial, sans-serif);
   pointer-events: none;
   display: block;
   visibility: visible;
@@ -558,6 +561,7 @@ export async function GET(
   var safeMascotUrl = ${safeMascotUrl.toString()};
   var WIDGET_KEY = ${serializeForJs(widgetKey)};
   var ORIGIN = ${serializeForJs(origin)};
+  var FONT_FAMILIES = ${serializeForJs(Object.fromEntries(WIDGET_FONTS.map(font => [font.id, font.family])))};
   var DEBUG_MODE = ${debugMode ? 'true' : 'false'};
   var FORCE_OPEN = ${forceOpen ? 'true' : 'false'};
   var GLOBAL_KEY = '__vintraWidgetLoaded__' + WIDGET_KEY;
@@ -629,6 +633,13 @@ export async function GET(
     host.style.opacity = '0';
     mountTarget.appendChild(host);
 
+    // Font faces must be declared in the document, outside the shadow root.
+    if (!document.getElementById('vintra-widget-fonts')) {
+      var fontStyles = document.createElement('style');
+      fontStyles.id = 'vintra-widget-fonts';
+      fontStyles.textContent = ${serializeForJs(widgetFontStyles.replaceAll("url('/fonts/", "url('" + origin + "/fonts/"))};
+      (document.head || document.documentElement).appendChild(fontStyles);
+    }
     shadowRoot = host.attachShadow({ mode: 'open' });
     var style = document.createElement('style');
     style.textContent = ${serializeForJs(widgetStyles)};
@@ -2875,6 +2886,9 @@ export async function GET(
 
     var config = state.config || {};
     var bubbleStyle = config.bubbleStyle || {};
+    var requestedFont = config.bodyStyle && config.bodyStyle.fontFamily;
+    var fontFamily = Object.prototype.hasOwnProperty.call(FONT_FAMILIES, requestedFont) ? FONT_FAMILIES[requestedFont] : FONT_FAMILIES.inter;
+    mount.style.setProperty('--widget-font', fontFamily);
     var theme = getThemeName(config);
     var themeVariables = THEME_VARS_BY_NAME[theme] || THEME_VARS_BY_NAME.modern || {};
     var themeStyle = Object.keys(themeVariables).map(function (name) { return name + ':' + themeVariables[name]; }).join(';');

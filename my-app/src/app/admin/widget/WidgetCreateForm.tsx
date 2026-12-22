@@ -1,20 +1,34 @@
 'use client'
 
-import { useState } from 'react'
-import { FiPlus } from 'react-icons/fi'
+import { useId, useState } from 'react'
+import { FiArrowRight, FiCheckSquare, FiMessageCircle, FiUsers } from 'react-icons/fi'
 
 export default function WidgetCreateForm({ no, busy, canCreate, onCreate }: { no: boolean; busy: boolean; canCreate: boolean; onCreate: (name: string, preset: string) => void }) {
   const [name, setName] = useState('')
   const [preset, setPreset] = useState('chat')
+  const id = useId()
+  const options = [
+    { id: 'chat', icon: FiMessageCircle, title: no ? 'Automatiske svar' : 'Automatic answers', description: no ? 'Chatboten svarer på spørsmål om bedriften din.' : 'The chatbot answers questions about your business.' },
+    { id: 'support', icon: FiUsers, title: no ? 'Chatbot + kundeservice' : 'Chatbot + customer support', description: no ? 'Kunden kan også be om å snakke med teamet ditt.' : 'Customers can also ask to talk to your team.' },
+    { id: 'tickets', icon: FiCheckSquare, title: no ? 'Chatbot, kundeservice og oppgaver' : 'Chatbot, support and tasks', description: no ? 'Samle i tillegg saker som teamet skal følge opp.' : 'Also collect requests for your team to follow up.' },
+  ]
   return <form className="widgetStudioCreateForm" onSubmit={event => { event.preventDefault(); if (!busy && canCreate) onCreate(name.trim(), preset) }}>
-    <label className="widgetFlowField"><span>{no ? 'Hva skal chatboten hete?' : 'What should your chatbot be called?'}</span><input value={name} maxLength={100} onChange={event => setName(event.target.value)} placeholder={no ? 'For eksempel kundeservice' : 'For example customer service'} disabled={busy} /></label>
-    <fieldset disabled={busy || !canCreate}><legend>{no ? 'Hva trenger dere hjelp med?' : 'What would you like help with?'}</legend>{[
-      ['chat', no ? 'Svar på vanlige spørsmål' : 'Answer common questions', no ? 'Assistenten svarer automatisk med informasjonen du legger inn. Et enkelt sted å starte.' : 'The assistant answers automatically using the information you provide. A simple starting point.'],
-      ['support', no ? 'La teamet bli med i samtalen' : 'Let your team join the conversation', no ? 'Automatiske svar, med mulighet for at kunden ber om hjelp fra en medarbeider.' : 'Automatic answers, with the option for customers to ask a team member for help.'],
-      ['tickets', no ? 'Følg opp kunder med oppgaver' : 'Follow up with customer tasks', no ? 'Alt over, og oppgaver som hjelper teamet å følge opp saker som trenger mer tid.' : 'Everything above, plus tasks to help your team follow up on requests that need more time.'],
-    ].map(([id, title, description]) => <label className="widgetStudioPresetOption" key={id}><input type="radio" name="new-widget-preset" value={id} checked={preset === id} onChange={() => setPreset(id)} /><span><strong>{title}</strong><small>{description}</small></span></label>)}</fieldset>
-    <p>{no ? 'Du kan endre valget og legge til flere moduler senere. Vi hjelper deg med innhold, funksjoner og design.' : 'Change your choice and add modules later. We will guide you through content, features and design.'}</p>
-    <div className="widgetStudioActions"><button type="submit" disabled={busy || !canCreate}><FiPlus aria-hidden="true" />{busy ? (no ? 'Oppretter…' : 'Creating…') : (no ? 'Opprett og tilpass' : 'Create and customize')}</button></div>
-    {!canCreate && <p>{no ? 'Du har nådd antallet chatbotter i abonnementet ditt. Se Abonnementer for å utvide.' : 'You have reached your plan’s chatbot limit. Visit Subscriptions to add more.'}</p>}
+    <label className="widgetCreateName" htmlFor={id + '-name'}>
+      <span className="widgetCreateStepHeading"><span className="widgetCreateStep" aria-hidden="true">1</span>{no ? 'Gi chatboten et navn' : 'Name your chatbot'}</span>
+      <input id={id + '-name'} value={name} maxLength={100} onChange={event => setName(event.target.value)} placeholder={no ? 'For eksempel Kundeservice' : 'For example Customer support'} disabled={busy}/>
+    </label>
+    <fieldset className="widgetCreateChoices" disabled={busy || !canCreate}>
+      <legend><span className="widgetCreateStepHeading"><span className="widgetCreateStep" aria-hidden="true">2</span>{no ? 'Velg hva den skal hjelpe med' : 'Choose what it should help with'}</span></legend>
+      {options.map(option => <label className="widgetStudioPresetOption" key={option.id}>
+        <span className="widgetCreateChoiceIcon"><option.icon aria-hidden="true"/></span>
+        <span className="widgetCreateChoiceCopy"><strong>{option.title}</strong><small>{option.description}</small></span>
+        <input type="radio" name={id + '-preset'} value={option.id} checked={preset === option.id} onChange={() => setPreset(option.id)}/>
+      </label>)}
+    </fieldset>
+    <div className="widgetCreateFooter">
+      <p>{no ? 'Start enkelt. Du kan endre alt og legge til mer senere.' : 'Start simple. You can change everything and add more later.'}</p>
+      <div className="widgetStudioActions"><button type="submit" disabled={busy || !canCreate}>{busy ? (no ? 'Oppretter…' : 'Creating…') : (no ? 'Opprett og tilpass' : 'Create and customize')}<FiArrowRight aria-hidden="true"/></button></div>
+      {!canCreate && <p role="status">{no ? 'Du har nådd grensen i abonnementet ditt. Se Abonnementer for å legge til flere.' : 'You have reached your plan limit. Visit Subscriptions to add more.'}</p>}
+    </div>
   </form>
 }

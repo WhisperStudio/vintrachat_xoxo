@@ -204,6 +204,8 @@ function mapFeedbackEntry(entry: any): BusinessFeedback {
     pageUrl: entry.pageUrl || undefined,
     countryCode: entry.countryCode || undefined,
     source: entry.source === 'widget' ? 'widget' : 'widget',
+    seenAt: entry.seenAt ? toDate(entry.seenAt) : undefined,
+    seenBy: entry.seenBy || undefined,
     createdAt: toDate(entry.createdAt),
   }
 }
@@ -645,4 +647,9 @@ export async function getBusinessFeedback(
   return snap.docs.map((feedbackDoc) =>
     mapFeedbackEntry({ id: feedbackDoc.id, ...feedbackDoc.data() })
   )
+}
+
+export function subscribeBusinessFeedback(businessId: string, onEntries: (entries: BusinessFeedback[]) => void, onError: (error: Error) => void) {
+  return onSnapshot(query(collection(db, `businesses/${businessId}/feedback`), orderBy('createdAt', 'desc')),
+    snapshot => onEntries(snapshot.docs.map(entry => mapFeedbackEntry({ id: entry.id, ...entry.data() }))), onError)
 }

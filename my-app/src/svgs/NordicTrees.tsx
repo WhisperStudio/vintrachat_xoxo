@@ -1,8 +1,8 @@
 const tiers = [18, 34, 51, 70, 90, 112]
 
-export function SpruceTree({ x = 0, y = 0, scale = 1 }: { x?: number; y?: number; scale?: number }) {
+export function SpruceTree({ x = 0, y = 0, scale = 1, widthScale = 1 }: { x?: number; y?: number; scale?: number; widthScale?: number }) {
   return (
-    <g transform={`translate(${x} ${y}) scale(${scale})`}>
+    <g transform={`translate(${x} ${y}) scale(${scale * widthScale} ${scale})`}>
       <path d="M-3 98 0 0 4 98 4 142H-3Z" fill="#365463" />
       {tiers.map((height, index) => {
         const width = 8 + index * 5

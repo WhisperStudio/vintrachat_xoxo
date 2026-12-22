@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import './globals.css'
+import './fonts.css'
 import { AuthProvider } from '@/context/AuthContext'
 import { LanguageProvider } from '@/context/LanguageContext'
 import AppShell from '@/components/AppShell'
@@ -12,9 +13,9 @@ const homeTitle = `${siteConfig.name} – ${siteConfig.tagline}`
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.publicUrl),
   icons: {
-    icon: '/image/logo.png',
-    shortcut: '/image/logo.png',
-    apple: '/image/logo.png',
+    icon: { url: '/image/favicon.svg', type: 'image/svg+xml', sizes: 'any' },
+    shortcut: '/image/favicon.svg',
+    apple: { url: '/image/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
   },
   title: {
     default: homeTitle,

@@ -1,4 +1,6 @@
 'use client'
+import type { WidgetFontId } from '@/lib/widget-fonts'
+import { getWidgetFont, WIDGET_FONTS } from '@/lib/widget-fonts'
 import { getWidgetChannels } from '@/lib/widget-channels.mjs'
 import { resolveWidgetFlow } from '@/lib/widget-flow.mjs'
 import ConfirmStudioAction from '@/components/chat/ConfirmStudioAction'
@@ -115,6 +117,7 @@ interface StyleSelectorProps {
     showTitle: boolean
   }
   bodyStyle: {
+    fontFamily?: WidgetFontId
     messageCornerStyle?: 'rounded' | 'square'
     messageBorderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
     borderLine?: 'none' | 'solid' | 'dashed' | 'double' | 'wavy'
@@ -915,6 +918,15 @@ export default function StyleSelector({
         </button>
 
         <div className={`option-grid dropdown-content ${openSections.body ? 'open' : ''}`}>
+<StudioGroup title={language === 'no' ? 'Skrifttype' : 'Font'} description={language === 'no' ? 'Velg uttrykket for hele chatten. Se endringen i forhåndsvisningen.' : 'Choose a look for the whole chat. See the change in the preview.'} defaultOpen>
+  <fieldset className="widgetFontChoices">
+    <legend className="widgetFontLegend">{language === 'no' ? 'Skrifttype i chatboten' : 'Chatbot font'}</legend>
+    {WIDGET_FONTS.map(font => <label className="widgetFontChoice" key={font.id}>
+      <input type="radio" name="widget-font" value={font.id} checked={getWidgetFont(bodyStyle.fontFamily).id === font.id} onChange={() => onBodyStyleChange({ ...bodyStyle, fontFamily: font.id })}/>
+      <span className="widgetFontChoiceCopy"><strong>{font.name}</strong><small>{language === 'no' ? font.no : font.en}</small><span className="widgetFontSample" style={{ fontFamily: font.family }}>{language === 'no' ? 'Hei! Hva kan vi hjelpe deg med?' : 'Hi! How can we help you?'}</span></span>
+    </label>)}
+  </fieldset>
+</StudioGroup>
 <StudioGroup title={language === 'no' ? "Meldingsområdet" : "Surface and appearance"} description={language === 'no' ? "Form, kant og visuelle detaljer." : "Shape, borders and visual details."} defaultOpen>
 
 <div className="option-card option-card--radio"><span className="option-title">{text.labels.shadowType}</span><GlassRadioRow name="body-shadow-type" renderPreview={(value) => renderChatSurfacePreview('body', 'shadow', value)} value={bodyStyle.shadowType} options={[{ value: 'none', label: text.options.none }, { value: 'light', label: text.options.light }, { value: 'medium', label: text.options.medium }, { value: 'heavy', label: text.options.heavy }]} onChange={(nextValue) => onBodyStyleChange({ ...bodyStyle, shadowType: nextValue as ShadowType })} /></div>

@@ -1,191 +1,85 @@
-.vintraFeedbackSections {
-  display: grid;
-  gap: 18px;
-  margin-top: 18px;
-}
-
-.vintraFeedbackCard,
-.vintraFeedbackInbox {
-  color: var(--admin-text);
-}
-
-.vintraFeedbackCard .adminSectionHeader h2,
-.vintraFeedbackInbox .adminSectionHeader h2 {
-  margin: 0;
-  color: var(--admin-text);
-  font-size: 19px;
-}
-
-.vintraFeedbackCard .adminSectionHeader p,
-.vintraFeedbackInbox .adminSectionHeader p {
-  margin: 6px 0 0;
-  color: var(--admin-muted);
-  line-height: 1.6;
-}
-
-.vintraFeedbackDetails {
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  background: var(--admin-surface);
-}
-
-.vintraFeedbackDetails > summary {
-  padding: 14px 16px;
-  color: var(--admin-accent);
-  cursor: pointer;
-  font-weight: 650;
-}
-
-.vintraFeedbackDetails[open] > summary {
-  border-bottom: 1px solid var(--admin-border);
-}
-
-.vintraFeedbackDetails form {
-  display: grid;
-  gap: 16px;
-  padding: 18px;
-}
-
-.vintraFeedbackDetails form > label {
-  display: grid;
-  gap: 7px;
-  color: var(--admin-text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.vintraFeedbackDetails :is(select, textarea) {
-  width: 100%;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--admin-border);
-  border-radius: 10px;
-  background: var(--admin-surface);
-  color: var(--admin-text);
-  font: inherit;
-  font-size: 15px;
-}
-
-.vintraFeedbackDetails textarea {
-  resize: vertical;
-  line-height: 1.6;
-}
-
-.vintraFeedbackRating {
-  display: flex;
-  gap: 8px;
-  padding: 0;
-  border: 0;
-}
-
-.vintraFeedbackRating legend {
-  margin-bottom: 7px;
-  color: var(--admin-text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.vintraFeedbackRating button {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid var(--admin-border);
-  border-radius: 10px;
-  background: var(--admin-surface);
-  color: var(--admin-muted);
-  cursor: pointer;
-}
-
-.vintraFeedbackRating svg,
-.vintraFeedbackEntryRating svg {
-  fill: transparent;
-}
-
-.vintraFeedbackRating svg.isSelected,
-.vintraFeedbackEntryRating svg.isSelected {
-  color: #d99715;
-  fill: #f5c451;
-}
-
-.vintraFeedbackFormFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  color: var(--admin-muted);
-  font-size: 12px;
-}
-
-.vintraFeedbackFormFooter button,
-.vintraFeedbackInbox .adminSectionHeader > button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 10px 14px;
-  border: 1px solid var(--admin-accent);
-  border-radius: 10px;
-  background: var(--admin-accent);
-  color: var(--brand-on-teal);
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.vintraFeedbackFormFooter button:disabled,
-.vintraFeedbackInbox .adminSectionHeader > button:disabled {
-  cursor: not-allowed;
-  opacity: .6;
-}
-
-.vintraFeedbackSuccess,
-.vintraFeedbackError {
-  margin: 0;
-  line-height: 1.55;
-}
-
-.vintraFeedbackSuccess { color: var(--admin-accent); }
-.vintraFeedbackError { color: #b42332; }
-
-.vintraFeedbackInbox > .adminSectionHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.vintraFeedbackInboxList {
-  display: grid;
-  gap: 12px;
-}
-
-.vintraFeedbackEntry {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border: 1px solid var(--admin-border);
-  border-radius: 12px;
-  background: var(--admin-surface);
-}
-
-.vintraFeedbackEntryHeader,
-.vintraFeedbackEntryMeta {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-}
-
-.vintraFeedbackEntryHeader strong { color: var(--admin-accent); }
-.vintraFeedbackEntryHeader time,
-.vintraFeedbackEntryMeta { color: var(--admin-muted); font-size: 12px; }
-.vintraFeedbackEntry p { margin: 0; color: var(--admin-text); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vintraFeedbackEntryRating { display: flex; gap: 3px; color: var(--admin-border); }
-
+.vintraFeedbackDialog { width: min(620px, calc(100vw - 32px)); max-width: 100%; max-height: calc(100dvh - 40px); margin: auto; padding: 24px; border: 1px solid var(--admin-border, var(--brand-border)); border-radius: 20px; background: var(--admin-surface, var(--brand-surface)); color: var(--admin-text, var(--brand-text)); box-shadow: 0 24px 80px #0b1d2b30; font-family: var(--font-site); overflow-y: auto; }
+.vintraFeedbackDialog::backdrop { background: #0b1d2b80; }
+.vintraFeedbackDialogHeader { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 24px; }
+.vintraFeedbackDialogHeader > div { flex: 1; min-width: 0; }
+.vintraFeedbackDialogHeader small { color: var(--admin-muted, var(--brand-secondary)); font-size: 10px; font-weight: 650; letter-spacing: .13em; }
+.vintraFeedbackDialogHeader h2 { margin: 8px 0 0; font-size: 24px; line-height: 1.25; letter-spacing: -.025em; outline: none; }
+.feedbackIconButton { display: inline-grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; padding: 8px; border: 1px solid var(--admin-border, var(--brand-border)); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.feedbackIconButton svg { width: 18px; height: 18px; }
+.vintraFeedbackCategories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.vintraFeedbackCategories > button { display: flex; align-items: flex-start; gap: 12px; min-height: 116px; padding: 18px; border: 1px solid var(--admin-border, var(--brand-border)); border-radius: 14px; background: var(--admin-surface, var(--brand-surface)); color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.vintraFeedbackCategories > button:hover { background: var(--admin-surface-alt, var(--brand-elevated)); border-color: var(--brand-teal); }
+.vintraFeedbackCategories > button > svg { flex: 0 0 22px; width: 22px; height: 22px; color: var(--brand-teal); }
+.vintraFeedbackCategories strong { display: block; font-size: 15px; }
+.vintraFeedbackCategories small { display: block; margin-top: 7px; font-size: 12px; line-height: 1.6; color: var(--admin-muted, var(--brand-secondary)); }
+.vintraFeedbackForm { display: grid; gap: 18px; }
+.vintraFeedbackForm :is(fieldset, .vintraFeedbackRating) { min-width: 0; margin: 0; padding: 0; border: 0; }
+.vintraFeedbackForm legend, .vintraFeedbackForm label > span { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
+.vintraFeedbackForm :is(input, textarea) { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid var(--admin-border, var(--brand-border)); border-radius: 10px; background: var(--admin-surface, var(--brand-surface)); color: inherit; font: inherit; font-size: 15px; line-height: 1.6; }
+.vintraFeedbackForm textarea { resize: vertical; }
+.vintraFeedbackScoreButtons { display: flex; gap: 10px; }
+.vintraFeedbackScoreButtons button { display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--admin-border, var(--brand-border)); border-radius: 11px; color: var(--admin-muted, var(--brand-secondary)); background: var(--admin-surface, var(--brand-surface)); font: inherit; font-weight: 650; cursor: pointer; }
+.vintraFeedbackScoreButtons button[aria-pressed='true'] { border-color: var(--brand-teal); color: var(--brand-teal); background: var(--brand-elevated); }
+.vintraFeedbackScoreButtons svg { width: 23px; height: 23px; }
+.vintraFeedbackScoreButtons .isSelected, .vintraFeedbackEntryRating .isSelected { fill: #f5c451; color: #b77e12; }
+.vintraFeedbackScaleLabels { display: flex; justify-content: space-between; gap: 10px; max-width: 270px; margin-top: 8px; color: var(--admin-muted, var(--brand-secondary)); font-size: 11px; }
+.vintraFeedbackContact { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.vintraFeedbackContact legend { margin-bottom: 12px; }
+.vintraFeedbackContact label:last-child { grid-column: 1 / -1; }
+.vintraFeedbackPrivacy { margin: 0; color: var(--admin-muted, var(--brand-secondary)); font-size: 12px; line-height: 1.65; }
+.feedbackPrimary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 12px 20px; border: 0; border-radius: 11px; color: var(--brand-on-teal); background: var(--brand-teal); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.feedbackPrimary:disabled, .feedbackIconButton:disabled { opacity: .5; cursor: wait; }
+.vintraFeedbackDialog :is(button, input, textarea):focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 3px; }
+.vintraFeedbackThanks { display: grid; gap: 18px; justify-items: start; padding: 12px 0; }
+.vintraFeedbackThanks > svg { width: 44px; height: 44px; color: var(--brand-teal); }
+.vintraFeedbackThanks p { line-height: 1.7; margin: 0; }
+.vintraFeedbackError { color: #b42332; line-height: 1.6; }
+.reviewInbox { display: grid; gap: 18px; }
+.reviewSourceTabs, .feedbackCategoryFilters { display: flex; flex-wrap: wrap; gap: 8px; }
+.reviewSourceTabs button, .feedbackCategoryFilters button, .feedbackReadButton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 10px 14px; border: 1px solid var(--admin-border); border-radius: 10px; background: var(--admin-surface); color: var(--admin-text); font: inherit; font-size: 13px; cursor: pointer; }
+.reviewSourceTabs button[aria-pressed='true'], .feedbackCategoryFilters button[aria-pressed='true'] { border-color: var(--admin-accent); color: var(--admin-accent); background: var(--admin-accent-soft, var(--brand-elevated)); }
+.feedbackCategoryFilters { margin: 20px 0; }
+.feedbackCategoryFilters button > span { font-size: 11px; opacity: .75; }
+.feedbackNewBadge, .adminReviewCount { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; min-height: 22px; padding: 2px 7px; border-radius: 20px; background: var(--brand-teal); color: var(--brand-on-teal); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.adminReviewCount { margin-left: auto; flex: 0 0 auto; }
+.adminSidebarCollapsed .adminReviewCount { position: absolute; right: 3px; top: 3px; min-width: 17px; min-height: 17px; padding: 1px 4px; font-size: 9px; }
+.adminSidebarCollapsed .adminSidebarGroup button { position: relative; }
+.feedbackUnreadDot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-teal); }
+.vintraFeedbackInboxList { display: grid; gap: 12px; }
+.vintraFeedbackEntry { border: 1px solid var(--admin-border); border-radius: 12px; background: var(--admin-surface); overflow: hidden; }
+.vintraFeedbackEntry[data-unread='true'] { border-left: 3px solid var(--admin-accent, var(--brand-teal)); }
+.vintraFeedbackEntry > summary { display: flex; align-items: center; gap: 12px; padding: 16px; cursor: pointer; list-style: none; }
+.vintraFeedbackEntry > summary::-webkit-details-marker { display: none; }
+.vintraFeedbackEntry > summary > svg { flex: 0 0 auto; color: var(--admin-accent); }
+.vintraFeedbackEntry > summary > span { flex: 1; min-width: 0; }
+.vintraFeedbackEntry summary strong { display: block; font-size: 14px; }
+.vintraFeedbackEntry summary small, .vintraFeedbackEntry summary time { color: var(--admin-muted); font-size: 12px; }
+.vintraFeedbackEntry summary small { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+.vintraFeedbackEntryBody { display: grid; gap: 16px; padding: 0 16px 18px; }
+.vintraFeedbackEntryBody > p { margin: 0; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vintraFeedbackEntryRating { display: flex; gap: 5px; color: var(--admin-border); }
+.vintraFeedbackEntryRating svg { width: 20px; height: 20px; }
+.feedbackSeverityBadge { font-size: 13px; color: var(--admin-muted); }
+.feedbackContactDetails { display: grid; gap: 10px; margin: 0; padding-top: 14px; border-top: 1px solid var(--admin-border); }
+.feedbackContactDetails > div { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 12px; font-size: 13px; }
+.feedbackContactDetails dt { color: var(--admin-muted); }
+.feedbackContactDetails dd { margin: 0; overflow-wrap: anywhere; }
+.vintraFeedbackEntryMeta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: var(--admin-muted); font-size: 12px; }
+.reviewAlerts { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 150; display: grid; gap: 10px; width: min(390px, calc(100vw - 32px)); }
+.reviewAlert { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border: 1px solid var(--admin-border); border-radius: 16px; background: var(--admin-surface); color: var(--admin-text); box-shadow: 0 12px 36px #0b1d2b24; }
+.reviewAlert > svg { flex: 0 0 auto; margin-top: 2px; color: var(--admin-accent); }
+.reviewAlert > div { flex: 1; min-width: 0; }
+.reviewAlert strong { font-size: 14px; }
+.reviewAlert p { margin: 7px 0 12px; font-size: 13px; line-height: 1.6; color: var(--admin-muted); }
+.reviewAlert > div > button { border: 0; padding: 0; color: var(--admin-accent); background: transparent; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-size: 13px; cursor: pointer; }
 @media (max-width: 600px) {
-  .vintraFeedbackDetails form { padding: 14px; }
-  .vintraFeedbackInbox > .adminSectionHeader { flex-direction: column; }
+  .vintraFeedbackDialog { padding: 20px 16px; max-height: calc(100dvh - 24px); }
+  .vintraFeedbackDialogHeader h2 { font-size: 21px; }
+  .vintraFeedbackCategories { gap: 8px; }
+  .vintraFeedbackCategories > button { flex-direction: column; padding: 14px; gap: 10px; min-height: 140px; }
+  .vintraFeedbackContact { grid-template-columns: 1fr; }
+  .vintraFeedbackContact label { grid-column: 1; }
+  .vintraFeedbackEntry > summary { flex-wrap: wrap; gap: 8px; padding: 14px; }
+  .vintraFeedbackEntry summary time { flex-basis: 100%; order: 1; }
+  .reviewAlerts { right: 16px; bottom: 16px; }
 }

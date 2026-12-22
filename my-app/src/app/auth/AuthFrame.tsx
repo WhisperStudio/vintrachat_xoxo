@@ -32,7 +32,7 @@ export default function AuthFrame({ children, signup = false, recovery = false }
     <div className="nordicAuth" data-season={season}>
       <header className="nordicAuthHeader">
         <Link href="/" className="nordicAuthBrand" aria-label={no ? 'Vintra – til forsiden' : 'Vintra – home'}>
-          <img src="/image/logo.png" width="48" height="48" alt="" aria-hidden="true" />
+          <img src="/image/logo.svg" width="48" height="48" alt="" aria-hidden="true" />
           <span>vintra<span className="nordicAuthBrandCaption">NORDIC</span></span>
         </Link>
         <div className="nordicAuthTools">

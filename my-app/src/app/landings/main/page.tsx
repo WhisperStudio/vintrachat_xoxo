@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 import { useRef } from 'react'
 import Link from 'next/link'
 import { FiMail, FiPhone } from 'react-icons/fi'
@@ -27,7 +27,7 @@ const contactStructuredData = {
       name: siteConfig.name,
       alternateName: siteConfig.alternateName,
       url: siteConfig.publicUrl,
-      logo: absoluteUrl('/image/logo.png'),
+      logo: absoluteUrl('/image/logo.svg'),
       email: siteConfig.contact.email,
       ...(siteConfig.contact.phone ? { telephone: siteConfig.contact.phone } : {}),
       contactPoint: [
@@ -84,7 +84,7 @@ export default function MainLanding() {
        <a className="secondaryBtn" href="#solutions">{text.demoCta} <LandingArrow direction="down"/></a>
      </div>
      </div>
-     <div className="storyHeroHost"><div className="storyHostDust" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{left: (18 + (i * 37) % 66) + '%', top: (20 + (i * 19) % 58) + '%', '--dust-x': ((i % 2 ? 1 : -1) * (50 + i * 8)) + 'px', '--dust-y': (-40 - i * 10) + 'px'} as import('react').CSSProperties}/>)}</div><div className="storyOrbit storyOrbitOne"/><div className="storyOrbit storyOrbitTwo"/><div className="hostFloat"><VintraHost expression="happy"/></div></div>
+     <div className="storyHeroHost"><div className="storyHostDust" aria-hidden="true">{Array.from({length:14},(_,i)=><i key={i} style={{left: (18 + (i * 37) % 66) + '%', top: (20 + (i * 19) % 58) + '%', '--dust-x': ((i % 2 ? 1 : -1) * (50 + i * 8)) + 'px', '--dust-y': (-40 - i * 10) + 'px'} as import('react').CSSProperties}/>)}</div><div className="storyOrbit storyOrbitOne"/><div className="storyOrbit storyOrbitTwo"/><div className="hostFloat"><VintraHost expression="happy" pose="wave"/></div></div>
    </section>
    <ProductStory language={language}/>
    <section className="storyBridge" id="priser">
@@ -140,11 +140,10 @@ export default function MainLanding() {
                     <div className="contactGetStarted">
                       <h3>{no ? 'Klar for din egen chatbot?' : 'Ready for your own chatbot?'}</h3>
                       <p>{no ? 'Opprett en gratis konto for å lagre chatboten din.' : 'Create a free account to save your chatbot.'}</p>
-                      <div className="contactAccountActions"><Link href="/auth/signup" className="primaryBtn">{no ? 'Opprett bruker' : 'Create account'} <LandingArrow direction="diagonal" aria-hidden="true"/></Link><Link href="/auth/login" className="secondaryBtn">{no ? 'Logg inn' : 'Sign in'}</Link></div>
-                      <div className="contactTryLinks">
-                        <Link href="/landings/auth/chatWidget">{text.heroChatbotCta} <LandingArrow direction="diagonal" aria-hidden="true"/></Link>
-                        <Link href="/priser">{text.pricingCta} <LandingArrow direction="diagonal" aria-hidden="true"/></Link>
-                      </div>
+                      <div className="contactAccountActions">
+                        <Link href="/auth/signup" className="primaryBtn">{no ? 'Opprett bruker' : 'Create account'} <LandingArrow direction="diagonal" aria-hidden="true"/></Link>
+                        <span className="contactAccountDivider">{no ? 'eller' : 'or'}</span>
+                        <Link href="/auth/login" className="secondaryBtn">{no ? 'Logg inn' : 'Sign in'}</Link></div>
                     </div>
 
                   </div>
@@ -158,7 +157,7 @@ export default function MainLanding() {
           </section>
  <footer className="storyFooter">
    <svg className="storyFooterRidges" viewBox="0 0 1600 500" preserveAspectRatio="none" aria-hidden="true"><path className="footerRidgeBack" d="M0 270C180 220 300 245 470 195S760 155 945 205S1330 240 1600 180V500H0Z"/><path className="footerRidgeFront" d="M0 390C230 300 370 375 570 330S900 275 1090 330S1430 365 1600 310V500H0Z"/></svg>
-   <div className="storyFooterTop"><Link href="/" className="storyFooterBrand" aria-label="Vintra Nordic"><img src="/image/logo.png" width="56" height="56" alt=""/><span className="storyFooterWordmark">VINTRA<small>NORDIC DIGITALSTUDIO</small></span></Link><p>{no ? 'AI-chatboter for bedriften din.' : 'AI chatbots for your business.'}</p><a href="#story-hero-title" className="storyBackTop">{no ? 'Til toppen' : 'Back to top'} <LandingArrow direction="up"/></a></div>
+   <div className="storyFooterTop"><Link href="/" className="storyFooterBrand" aria-label="Vintra Nordic"><img src="/image/logo.svg" width="56" height="56" alt=""/><span className="storyFooterWordmark">VINTRA<small>NORDIC DIGITALSTUDIO</small></span></Link><p>{no ? 'AI-chatboter for bedriften din.' : 'AI chatbots for your business.'}</p><a href="#story-hero-title" className="storyBackTop">{no ? 'Til toppen' : 'Back to top'} <LandingArrow direction="up"/></a></div>
    <div className="storyFooterGrid"><div><span className="storyEyebrow">{no ? 'LA OSS SNAKKE SAMMEN' : 'LET’S TALK'}</span><a href={emailHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiMail aria-hidden="true"/></span><span><small className="storyFooterContactLabel">{no ? 'Kundeservice' : 'Customer service'}</small>{siteConfig.contact.email}</span></a><a href={socialEmailHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiMail aria-hidden="true"/></span><span><small className="storyFooterContactLabel">{no ? 'Sosiale medier' : 'Social media'}</small>{siteConfig.contact.socialEmail}</span></a>{phoneHref && <a href={phoneHref} className="storyFooterContact"><span className="storyFooterContactIcon"><FiPhone aria-hidden="true"/></span><span>{siteConfig.contact.phoneDisplay}</span></a>}</div><nav aria-label={no ? 'Kom i gang' : 'Get started'}><strong>{no ? 'Kom i gang' : 'Get started'}</strong><Link href="/auth/signup">{no ? 'Opprett bruker' : 'Create account'}</Link><Link href="/auth/login">{no ? 'Logg inn' : 'Sign in'}</Link><Link href="/landings/auth/chatWidget">{text.heroChatbotCta}</Link><Link href="/priser">{text.pricingCta}</Link><Link href="/landings/guest/websites">{no ? 'Nettsider' : 'Websites'}</Link></nav><nav aria-label={no ? 'Informasjon' : 'Information'}><strong>{no ? 'Informasjon' : 'Information'}</strong><a href="#contact">{no ? 'Kontakt oss' : 'Contact us'}</a><Link href="/policy">{no ? 'Personvern' : 'Privacy'}</Link><Link href="/cookies">Cookies</Link><Link href="/terms">{no ? 'Vilkår' : 'Terms'}</Link></nav></div>
    <div className="storyFooterBottom"><span>© {new Date().getFullYear()} {siteConfig.name}</span><span>{no ? 'Enkeltmannsforetak under Polyscope Secker.' : 'Sole proprietorship under Polyscope Secker.'}</span></div>
  </footer>

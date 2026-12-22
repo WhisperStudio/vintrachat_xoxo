@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { adminDb } from '@/lib/firebase-admin'
 import { requireVintraAdmin, VintraAdminAuthError } from '@/lib/vintra-admin.server'
+import { normalizeFeedbackCategory } from '@/lib/vintra-feedback.mjs'
 
 function toIso(value: unknown): string {
   if (value && typeof (value as { toDate?: unknown }).toDate === 'function') {
@@ -23,9 +24,16 @@ export async function GET(req: NextRequest) {
       const data = entry.data()
       return {
         id: entry.id,
-        category: data.category,
+        category: normalizeFeedbackCategory(data.category),
         message: data.message,
         rating: data.rating,
+        severity: data.severity,
+        contactName: data.contactName || data.userName || '',
+        contactEmail: data.contactEmail || data.userEmail || '',
+        contactPhone: data.contactPhone || '',
+        source: 'admin',
+        seenAt: toIso(data.seenAt),
+        seenBy: data.seenBy || '',
         userId: data.userId,
         userName: data.userName || '',
         userEmail: data.userEmail || '',

@@ -20,8 +20,10 @@
 .contactGetStarted { margin-top: 6px; padding: 22px; background: var(--brand-elevated); border: 1px solid var(--brand-border); border-radius: 14px; }
 .contactGetStarted h3 { font-size: 20px; margin: 0 0 10px; letter-spacing: -.025em; font-weight: 600; }
 .contactGetStarted > p { color: var(--brand-secondary); font-size: 13px; line-height: 1.8; margin: 0 0 18px; }
-.contactAccountActions { display: flex; flex-wrap: wrap; gap: 10px; }
-.contactAccountActions a { font-size: 12px; }
+.contactAccountActions { display: grid; gap: 10px; }
+.contactAccountActions a { width: 100%; min-height: 44px; justify-content: center; font-size: 13px; }
+.contactAccountDivider { display: flex; align-items: center; gap: 12px; padding-inline: 18px; color: var(--brand-secondary); font-size: 12px; line-height: 1.5; }
+.contactAccountDivider::before, .contactAccountDivider::after { content: ''; height: 1px; flex: 1; background: var(--brand-border); }
 .contactTryLinks { display: grid; gap: 10px; margin-top: 20px; }
 .contactTryLinks a { display: flex; align-items: center; gap: 10px; color: var(--brand-blue); font-size: 12px; padding: 4px 0; }
 .contactDetails { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding-top: 24px; border-top: 1px solid var(--brand-border); color: var(--brand-secondary); font-size: 11px; }

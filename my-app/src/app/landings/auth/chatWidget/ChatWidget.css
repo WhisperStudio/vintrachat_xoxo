@@ -227,7 +227,7 @@ html[data-theme='dark'] .studioSun { display: block; }
 .chatbuilder-page .builder-content-panel :is(.glassRadioButton.active, .iconChoiceButton.active) { background: var(--panel); box-shadow: 0 0 0 1px var(--border-strong); color: var(--brand); }
 
 /* Keep editor controls readable in both themes without recoloring the widget. */
-.chatbuilder-page { font-family: Arial, Helvetica, sans-serif; }
+.chatbuilder-page { font-family: var(--font-site); }
 html[data-theme='dark'] .chatbuilder-page {
   color-scheme: dark;
 }
