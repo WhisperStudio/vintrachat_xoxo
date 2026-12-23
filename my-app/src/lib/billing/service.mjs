@@ -159,8 +159,9 @@ export function createBillingService({ db, stripe, origin, portalConfiguration }
       if (session.status !== 'complete' || !session.subscription || session.payment_status !== 'paid') {
         return { pending: true };
       }
-      await synchronize(id, objectId(session.subscription), account.customerId);
-      return { pending: false };
+      const billing = await synchronize(id, objectId(session.subscription), account.customerId);
+      // A completed session alone doesn't guarantee that access has been activated.
+      return { pending: !paidPlan(billing.plan) };
     });
   }
   async function status(actor, { businessId: id }) {

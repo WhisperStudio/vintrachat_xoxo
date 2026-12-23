@@ -93,6 +93,43 @@ test('a success URL alone cannot grant paid access or confirm another customer p
   await assert.rejects(service.confirm(actor, { businessId: 'b1', sessionId: session.id }), { status: 403 });
   assert.equal((await db.doc('businesses/b1').get()).data().chatWidgetConfig.plan, 'free');
 });
+test('a completed checkout only shows success once the invoice is paid and access is active', async () => {
+  await service.checkout(actor, { businessId: 'b1', plan: 'pro', cycle: 'monthly' });
+  const session = state.sessions.get('cs_test_1');
+  Object.assign(session, { status: 'complete', payment_status: 'paid', subscription: 'sub_test' });
+  const params = { businessId: 'b1', sessionId: session.id };
+  state.subscriptions.set('sub_test', { ...subscription(), latest_invoice: { status: 'open' } });
+  assert.equal((await service.confirm(actor, params)).pending, true);
+  assert.equal((await service.status(actor, params)).plan, 'free');
+  state.subscriptions.set('sub_test', subscription());
+  assert.equal((await service.confirm(actor, params)).pending, false);
+  assert.equal((await service.status(actor, params)).plan, 'pro');
+});
+
+test('Enterprise to Pro to Free and back preserves widgets and only reactivates billing-disabled seats', async () => {
+  await db.doc('billingAccounts/b1').set({ customerId: 'cus_test', subscriptionId: 'sub_test' });
+  const ref = db.doc('businesses/b1');
+  const batch = db.batch();
+  for (let i = 0; i < 19; i++) batch.set(ref.collection('users').doc('user' + i), { status: 'active', role: 'support' });
+  batch.set(ref.collection('users').doc('revoked'), { status: 'disabled', role: 'admin' });
+  for (let i = 0; i < 10; i++) batch.set(ref.collection('chatWidgets').doc('w' + i), { config: { bubbleStyle: { iconChoice: 'orb' } } });
+  await batch.commit();
+  for (const [plan, cycle, count] of [['business', 'yearly', 19], ['pro', 'monthly', 4], ['free', 'monthly', 0], ['business', 'monthly', 19]]) {
+    const current = subscription(plan === 'free' ? 'past_due' : 'active');
+    current.items.data[0].price.id = 'price_' + (plan === 'free' ? 'pro' : plan) + '_' + cycle;
+    state.subscriptions.set('sub_test', current);
+    await service.webhook({ data: { object: { object: 'invoice', customer: 'cus_test', parent: { subscription_details: { subscription: current.id } } } } });
+    assert.equal(effectivePlan((await ref.get()).data()), plan);
+    assert.equal((await ref.collection('users').where('status', '==', 'active').get()).size, count);
+    assert.equal((await ref.collection('users').doc('revoked').get()).data().status, 'disabled');
+    const widgets = await ref.collection('chatWidgets').get();
+    assert.equal(widgets.size, 10);
+    for (const widget of widgets.docs) {
+      assert.deepEqual(widget.data().config, { plan, billingCycle: cycle, bubbleStyle: { iconChoice: 'orb' } });
+    }
+  }
+});
+
 test('manual Enterprise survives confirmation and Stripe webhooks for a paid Pro plan', async () => {
   await service.checkout(actor, { businessId: 'b1', plan: 'pro', cycle: 'monthly' });
   const session = state.sessions.get('cs_test_1');

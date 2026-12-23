@@ -804,7 +804,7 @@ export default function StyleSelector({
                 <span className="iconChoiceIndicator" style={{ transform: `translate3d(${iconIndicator.left}px, ${iconIndicator.top}px, 0)`, width: `${iconIndicator.width}px`, height: `${iconIndicator.height}px`, opacity: iconIndicator.opacity }} />
               ) : null}
               {iconChoices.map((choice) => {
-                const locked = choice.value === 'orb'
+                const locked = choice.value === 'orb' && !orbLauncherAvailable
                 const active = bubbleStyle.iconChoice === choice.value && !locked
                 return (
                   <button
@@ -818,10 +818,10 @@ export default function StyleSelector({
                     aria-checked={active}
                     disabled={locked}
                     aria-disabled={locked}
-                    title={locked ? (language === 'no' ? 'Orb er deaktivert' : 'Orb is disabled') : undefined}
+                    title={locked ? copy("Available on Pro and Enterprise plans.") : undefined}
                     onClick={() => {
                       if (locked) return
-                      onBubbleStyleChange({ ...bubbleStyle, iconChoice: choice.value })
+                      onBubbleStyleChange({ ...bubbleStyle, launcherPreset: 'icon', iconChoice: choice.value })
                       if (choice.value !== 'orb') updateWidgetIcon('launcherIcon', launcherIconChoiceMap[choice.value] || 'FiMessageCircle')
                     }}
                   >

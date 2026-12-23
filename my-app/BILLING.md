@@ -81,7 +81,8 @@ Appen nekter testnøkler på Vercel Production. Ingen produksjonsnøkler, kontov
 - Ekstra widgeter opprettes gjennom `/api/widgets`. Ved nedgradering er bare planens antall widgeter aktive. Den valgte hovedwidgeten prioriteres, deretter de eldste widgetene.
 - Teammedlemmer utover betalt grense deaktiveres ved synkronisering, men slettes ikke. Eier beholdes. Medlemmer deaktivert av abonnementet kan reaktiveres ved oppgradering. Utløpt betalt periode sperrer også ekstra medlemmer i Firestore-reglene.
 - Tidligere manuelt tildelte planer uten Stripe-abonnement beholdes. Vanlige brukere kan ikke tildele seg selv en plan. Når bedriften får et Stripe-abonnement, styrer Stripe tilgangen.
-- Orb, glassutseende og egne grensesnittikoner filtreres i serverens offentlige widgetkonfigurasjon for Gratis.
+- Orb, glassutseende og egne grensesnittikoner filtreres i serverens offentlige widgetkonfigurasjon for Gratis. Pro og Enterprise har tilgang til alle tre.
+- Gratis viser «Made by [VintraNordic](https://www.vintranordic.com)» nederst i den åpne widgeten. Pro og Enterprise skjuler merket. Serveren bestemmer dette før betalingsdetaljer fjernes fra offentlig konfigurasjon. Ved planbytte får besøkende riktig visning neste gang widgeten lastes.
 
 ## Verifikasjon
 
@@ -91,11 +92,23 @@ npm run build
 npm run test:billing
 npm run test:billing-http
 RUN_STRIPE_SANDBOX_TEST=1 npm run test:stripe
+RUN_STRIPE_SANDBOX_TEST=1 npm run test:stripe-renewal
 ```
 
-Emulatortestene krever Java 21+. De nekter å kjøre mot produksjonsdata. Sandbox-testen krever en `sk_test_`-nøkkel og tester ekte Stripe Checkout, 299 NOK, gjenbruk av økt, kundeportal, betalt abonnement, oppsigelse og forsinkede hendelser. Den rydder opp sine testkunder og abonnementer etterpå. Den fullfører abonnementet med Stripes testbetalingsmetode via API; den simulerer ikke kortinntasting eller 3DS i en nettleser.
+Emulatortestene krever Java 21+. Begge Stripe-testene krever en `sk_test_`-nøkkel og en lokal Firestore-emulator. I PowerShell settes `$env:RUN_STRIPE_SANDBOX_TEST='1'` før npm-kommandoene. Kjør én emulator om gangen. Hvis den lokale nøkkelen mangler, kan Vercel-klienten kjøre testene med prosjektets Development-variabler.
 
-Siste lokale kontroll: 32 betaling-/Firestore-regeltester passerer, inkludert siste tillatte samtale/melding for alle tre planer, medlemsgrenser på 1/5/20 inkludert eier og reserverte invitasjoner, og riktig returadresse ved bytte av nettsted. Typekontroll består. Tidligere Vercel-bygg, auth-/varslings-/widgettester, HTTP-signaturtest og Stripe-sandbox-test bestod. Sandbox-testen dekker betalt testabonnement, oppsigelse og gamle webhook-hendelser.
+- `test:stripe` sjekker alle fire priser i Checkout, kundeportalens innstillinger, gjenbruk av økt, betaling via test-API, oppsigelse og forsinkede hendelser.
+- `test:stripe-renewal` bruker en [Stripe-testklokke](https://docs.stripe.com/billing/testing/test-clocks/api-advanced-usage) til å kontrollere fornyelse, avvist trekk, ny betaling og automatisk stopp ved periodeslutt. Den leverer Stripe-objekter direkte til betalingskoden. Signaturer testes separat med `test:billing-http`.
+
+Begge skriptene rydder opp testdata. Kortinntasting og 3D Secure i nettleseren testes separat.
+
+Lokal kontroll 23. desember 2026 omfattet 198 enhetstester og 48 emulatortester. Alle besto, inkludert grenseverdier for dagskvoter, teamplasser, reaktivering og nedgradering av eldre kontoer. Produksjonsbygg, typekontroll, HTTP-signaturtest og begge Stripe-testene besto. Produksjonskontrollen nedenfor er historisk.
+
+I Chrome ble to kjøp fullført i Stripe Checkout med [testkort](https://docs.stripe.com/testing) og en lokal demobedrift. Pro månedlig kostet 299 kr. Enterprise årlig kostet 9 990 kr. Første kort på Enterprise ble avvist og ga ingen ekstra tilgang. Det neste kortet krevde to 3D Secure-bekreftelser, og Stripe rapporterte deretter betalt. Begge kjøpene ga riktig abonnement i appen. Pro årlig og Enterprise månedlig ble kontrollert frem til betalingsskjemaet.
+
+Nettlesertesten kontrollerte at widget nummer 4 på Pro og nummer 11 på Enterprise ble avvist. Etter oppsigelse og en forsinket betalingshendelse var bare hovedwidgeten tilgjengelig. Gratismerket kom tilbake, og Orb, glassutseende og egne ikoner forsvant. Oppsigelse ble satt via Stripe sitt test-API. Hendelsene ble signert lokalt og sendt til appens HTTP-endepunkt. Returadressen ble tilpasset lokal HTTP i testnettleseren.
+
+På de offentlige domenene ble priser, innloggingslenker og avvisning av uautoriserte forespørsler kontrollert. Endringene fra 23. desember er testet lokalt. En betalt produksjonstransaksjon med automatisk webhook-leveranse er fortsatt ikke kontrollert.
 
 Publisert rettelse etter dobbeltsjekk: eksisterende teammedlemmer på Gratis uten Stripe-abonnement nektes nå tilgang i både serverens tilgangskontroll og Firestore-reglene. Eier beholder tilgang. Appen og Firestore-reglene er publisert. Regelsett: `05b5fa85-7e7d-4a68-a652-805a1ab3f7c6`. Tidligere manuelt tildelte Pro-/Enterprise-planer er fortsatt støttet.
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import crypto from 'node:crypto';
 import ts from 'typescript';
+import * as catalog from '../src/lib/billing/catalog.mjs';
 import { allowWidgetRequest, boundedWidgetHistory } from '../src/lib/widget-request-budget.mjs';
 import { getStudioModuleStatus } from '../src/lib/studio-modules.mjs';
 
@@ -82,7 +83,7 @@ test('AI scan summary accepts evidenced text and falls back for invented numbers
 
 test('the startup token only includes public settings after access and rate checks', async () => {
   const { publicWidgetPayload } = loadTs('../src/lib/widget.server.ts', {
-    require: () => ({ normalizeConversationCards: value => value }),
+    require: name => name === '@/lib/billing/catalog.mjs' ? catalog : { normalizeConversationCards: value => value },
   });
   const business = {
     id: 'test', name: 'Demo', chatWidgetKey: 'widget',
@@ -107,6 +108,14 @@ test('the startup token only includes public settings after access and rate chec
   const data = await response.json();
   assert.equal(data.token, 'session');
   assert.equal(data.config.widgetConfig.colorTheme, 'corporate');
+  assert.equal(data.config.showVintraBranding, true);
+  for (const plan of ['pro', 'business', 'free']) {
+    business.chatWidgetConfig.plan = plan;
+    business.chatWidgetConfig.showVintraBranding = plan !== 'free';
+    const { config } = await (await GET(request)).json();
+    assert.equal(config.showVintraBranding, plan === 'free');
+    assert.equal(config.widgetConfig.plan, 'free', 'public billing details remain redacted');
+  }
   assert.doesNotMatch(JSON.stringify(data), /private|secret/);
   withinLimit = false;
   assert.equal((await GET(request)).status, 429);
@@ -114,6 +123,49 @@ test('the startup token only includes public settings after access and rate chec
   const blocked = await GET(request);
   assert.equal(blocked.status, 403);
   assert.equal((await blocked.json()).config, undefined);
+});
+
+test('paid design and branding follow the subscription even when saved settings are stale', () => {
+  const subscription = loadTs('../src/lib/subscription.ts', {
+    require: name => name === '@/lib/billing/catalog.mjs' ? catalog : {},
+  });
+  const saved = { plan: 'business', bubbleStyle: { iconChoice: 'orb' }, appearance: { glassLookEnabled: true }, widgetIcons: { sendIcon: 'FiZap' } };
+  for (const plan of ['pro', 'business']) {
+    for (const [status, end, paid] of [['active', 4102444800, true], ['active', 1, false], ['past_due', 4102444800, false], ['canceled', 4102444800, false]]) {
+      const business = { billing: { subscriptionId: 'sub_test', plan, status, currentPeriodEnd: end, cancelAtPeriodEnd: true }, chatWidgetConfig: saved };
+      const effective = subscription.getEffectiveBusinessPlan(business);
+      const config = subscription.sanitizeChatWidgetConfigForPlan(saved, effective);
+      assert.equal(config.plan, paid ? plan : 'free');
+      assert.equal(config.bubbleStyle.iconChoice, paid ? 'orb' : 'chat');
+      assert.equal(config.appearance.glassLookEnabled, paid);
+      assert.equal(config.widgetIcons?.sendIcon, paid ? 'FiZap' : undefined);
+      assert.equal(saved.bubbleStyle.iconChoice, 'orb');
+    }
+  }
+});
+
+test('a legacy primary and newer widget documents share one widget allowance after a downgrade', async () => {
+  const business = { name: 'Example', chatWidgetKey: 'legacy', chatWidgetConfig: { plan: 'business' },
+    billing: { subscriptionId: 'sub_1', status: 'active', plan: 'business', currentPeriodEnd: 4102444800 } };
+  const businessSnap = { id: 'business', exists: true, data: () => business };
+  const docs = ['a', 'b', 'c'].map(id => ({ id, data: () => ({ widgetKey: id, config: {} }) }));
+  const parent = { get: async () => businessSnap, collection: () => ({ get: async () => ({ docs: [...docs] }) }) };
+  for (const doc of docs) doc.ref = { parent: { parent } };
+  const query = find => ({ where: (_, __, key) => ({ limit: () => ({ get: async () => ({ docs: find(key) }) }) }) });
+  const adminDb = {
+    collectionGroup: () => query(key => docs.filter(doc => doc.id === key)),
+    collection: () => query(key => key === business.chatWidgetKey ? [businessSnap] : []),
+  };
+  const subscription = loadTs('../src/lib/subscription.ts', { require: () => catalog });
+  const { getBusinessByWidgetKey } = loadTs('../src/lib/widget.server.ts', { require: () => ({ adminDb, ...subscription }) });
+  const available = async () => (await Promise.all(['legacy', 'a', 'b', 'c'].map(getBusinessByWidgetKey))).filter(Boolean).map(w => w.chatWidgetKey);
+  assert.deepEqual(await available(), ['legacy', 'a', 'b', 'c']);
+  business.billing.plan = 'pro';
+  assert.deepEqual(await available(), ['legacy', 'a', 'b']);
+  business.billing.currentPeriodEnd = 1;
+  assert.deepEqual(await available(), ['legacy']);
+  business.chatWidgetKey = 'c';
+  assert.deepEqual(await available(), ['c']);
 });
 
 test('widget lookup uses indexed queries, never scans other businesses, and preserves legacy widgets', async () => {

@@ -25,7 +25,7 @@ function loadModule(file, cache = new Map()) {
   }).outputText
   vm.runInNewContext(compiled, {
     module, exports: module.exports, Response, console,
-    process: { cwd: () => appRoot },
+    process: { cwd: () => appRoot, env: {} },
     require: name => {
       if (name === '@/lib/widget-channels.mjs') return widgetChannels
       if (name === '@/lib/widget-mobile.mjs') return widgetMobile
@@ -72,6 +72,7 @@ test('the exported customer script is valid JavaScript after template interpolat
   assert.equal(response.status, 200)
   assert.match(response.headers.get('Content-Type'), /javascript/)
   const script = await response.text()
+  assert.match(script, /Made by <a href="https:\/\/www\.vintranordic\.com"[^>]*>VintraNordic<\/a>/)
   assert.doesNotThrow(() => new vm.Script(script))
 })
 

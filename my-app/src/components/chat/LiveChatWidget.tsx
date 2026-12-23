@@ -21,6 +21,7 @@ type WidgetMessage = {
 type SupportChatState = 'none' | 'needs-human' | 'open' | 'ai-active' | 'closed'
 
 type WidgetConfigResponse = {
+  showVintraBranding?: boolean
   businessName: string
   widgetKey: string
   widgetConfig: ChatWidgetConfig
@@ -1145,6 +1146,7 @@ export default function LiveChatWidget({ widgetKey }: { widgetKey: string }) {
   return (
     <div className="widget-frame-shell">
       <WidgetPreview
+        showVintraBranding={configResponse.showVintraBranding !== false}
         localization={configResponse.assistantConfig?.localization}
         startCard={configResponse.assistantConfig?.startCard}
         translationWidgetKey={widgetKey}

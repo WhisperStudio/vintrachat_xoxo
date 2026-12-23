@@ -15,6 +15,8 @@ import type { WidgetLocalization, WidgetLanguage, ChatAssistantConfig, WidgetTic
 import { createPortal } from 'react-dom'
 import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, widgetMobileQuery } from '@/lib/widget-mobile.mjs'
 import { OrbIcon } from '@/components/chat/OrbIcon'
+import { siteConfig } from '@/lib/site-config'
+import { paidPlan } from '@/lib/billing/catalog.mjs'
 import { FiArrowLeft, FiRotateCcw, FiChevronRight, FiCpu, FiLifeBuoy, FiMessageCircle, FiMessageSquare, FiPhone, FiSend } from 'react-icons/fi'
 import { getWidgetThemeClass, getWidgetThemeStyle, joinWidgetClasses } from '@/components/chat/widgetDesign'
 import { getConversationCardAction, normalizeConversationCards } from '@/lib/conversation-cards'
@@ -42,6 +44,7 @@ interface WidgetPreviewProps {
   total?: number
   billingCycle?: 'monthly' | 'yearly'
   plan?: 'free' | 'pro' | 'business'
+  showVintraBranding?: boolean
   bubbleStyle: {
     launcherPreset?: 'icon' | 'mascot';
     mascotUrl?: string;
@@ -235,6 +238,7 @@ export default function WidgetPreview({
   total,
   billingCycle,
   plan,
+  showVintraBranding = !paidPlan(plan),
   bubbleStyle,
   headerStyle,
   bodyStyle,
@@ -415,7 +419,6 @@ export default function WidgetPreview({
     visitorEmail: visitorContact?.email || '',
     visitorPhone: visitorContact?.phone || '',
   }))
-  bubbleStyle = bubbleStyle.iconChoice === 'orb' ? { ...bubbleStyle, iconChoice: 'chat' } : bubbleStyle
   const [ticketNotice, setTicketNotice] = useState('')
   const [replyDrafts, setReplyDrafts] = useState<Record<string, { text: string; id: string }>>({})
   const sendTaskReply = async (taskId: string) => {
@@ -1535,6 +1538,7 @@ export default function WidgetPreview({
             {translationLoading && <span role="status" className="widget-translation-status">{t("Loading...", "Laster...")}</span>}
             {visibleErrorMessage && <div className="widget-inline-error" role="alert">{t(visibleErrorMessage)}</div>}
             </div>
+            {showVintraBranding && <div className="widget-vintra-credit" translate="no">Made by <a href={siteConfig.publicUrl} target="_blank" rel="noopener noreferrer">VintraNordic</a></div>}
             </div>
           </div>
 

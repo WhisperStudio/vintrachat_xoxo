@@ -25,9 +25,11 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (loading || accountError || !firebaseUser?.emailVerified) return
-    const from = new URLSearchParams(window.location.search).get('from')
+    const params = new URLSearchParams(window.location.search)
+    const from = params.get('from')
     const destination = from === 'vintra-access' ? '/admin?section=settings#vintra-access'
-      : from === 'widget-studio' ? '/landings/auth/chatWidget' : '/admin'
+      : from === 'widget-studio' ? '/landings/auth/chatWidget'
+      : params.get('next') === '/priser' ? '/priser' : '/admin'
     router.replace(isAuthenticated ? destination : '/invite')
   }, [firebaseUser, isAuthenticated, loading, accountError, router])
 

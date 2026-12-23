@@ -73,6 +73,7 @@ function exportedScript() {
   assert.ok(template);
   return vm.runInNewContext(template, {
     launcherConfig: {}, widgetKey: 'test-widget', origin: 'https://example.com', debugMode: false, forceOpen: false,
+    siteConfig: { publicUrl: 'https://www.vintranordic.com' },
     serializeForJs: JSON.stringify, WIDGET_THEME_CLASS: {}, WIDGET_THEME_VARS: {}, WIDGET_ICON_MARKUP_BY_KEY: {}, WIDGET_ICON_ALIAS_MAP: {},
     getWidgetChannels, normalizeChannelPlacement, safeMascotUrl, supportCopy, supportMessageText,
     widgetFontStyles: '', widgetStyles: '', ORB_ICON_SVG: '', createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery,
@@ -139,6 +140,7 @@ test('startup obtains config and token in one request and preserves a visitor cl
   await vm.runInNewContext(`${installedFunctions('loadConfig', 'loadEmbedToken')}\nloadConfig()`, context);
   assert.deepEqual(urls, ['https://example.com/api/widget/embed-token?key=test&includeConfig=1']);
   assert.equal(context.EMBED_TOKEN, 'session');
+  assert.equal(state.showVintraBranding, true);
   assert.equal(state.configLoaded, true);
   assert.equal(state.open, false);
 });

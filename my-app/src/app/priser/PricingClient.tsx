@@ -32,34 +32,48 @@ export default function PricingClient({ configured, testMode, embedded = false }
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [retry, setRetry] = useState(0)
+  const [retry, setRetry] = useState<{ syncStripe: boolean } | null>(null)
+  const businessId = business?.id
   const request = useCallback(async (action: string, data: Record<string, unknown> = {}) => {
-    if (!firebaseUser || !business) throw new Error(t("Logg inn med bedriftskontoen din først."))
+    if (!firebaseUser || !businessId) throw new Error(t("Logg inn med bedriftskontoen din først."))
     const response = await fetch('/api/billing', { method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await firebaseUser.getIdToken()}` },
-      body: JSON.stringify({ action, businessId: business.id, ...data, language }) })
+      body: JSON.stringify({ action, businessId, ...data, language }) })
     const result = await response.json()
-    if (!response.ok) throw new Error((result.error ? t(result.error) : '') || t("Noe gikk galt. Prøv igjen."))
+    if (!response.ok) throw Object.assign(new Error((result.error ? t(result.error) : '') || t("Noe gikk galt. Prøv igjen.")), { status: response.status })
     return result
-  }, [firebaseUser, business, language, t])
+  }, [firebaseUser, businessId, language, t])
 
   useEffect(() => {
-    if (!isAuthenticated || !firebaseUser || !business || !configured) { setAccount(null); return }
+    if (!isAuthenticated || !firebaseUser || !businessId || !configured) { setAccount(null); return }
     let cancelled = false
-    async function load() {
+    let timer: ReturnType<typeof setTimeout>
+    async function load(attempt = 0) {
       try {
         const sessionId = params.get('session_id')
+        let pending = false
         if (sessionId) {
           const result = await request('confirm', { sessionId })
-          if (!cancelled) setNotice(result.pending ? t("Betalingen er ikke bekreftet ennå. Oppdater status om et øyeblikk.") : t("Betalingen er bekreftet. Abonnementet ditt er oppdatert!"))
-        } else if (params.get('portal') === 'returned') await request('refresh')
+          pending = result.pending
+          if (!cancelled) setNotice(pending ? t("Betalingen er ikke bekreftet ennå. Oppdater status om et øyeblikk.") : t("Betalingen er bekreftet. Abonnementet ditt er oppdatert!"))
+        } else if (params.get('portal') === 'returned' || retry?.syncStripe) await request('refresh')
         const result = await request('status')
-        if (!cancelled) { setAccount(result); setError('') }
-      } catch (err) { if (!cancelled) setError(err instanceof Error ? err.message : t("Kunne ikke hente abonnementet.")) }
+        if (cancelled) return
+        setAccount(result)
+        setError('')
+        if (pending && attempt < 4) timer = setTimeout(() => void load(attempt + 1), 2000)
+        else if (sessionId || params.get('portal') === 'returned' || retry) void refreshBusiness()
+      } catch (err) {
+        if (cancelled) return
+        // A webhook can briefly hold the business lock as the browser returns from Stripe.
+        if (err instanceof Error && 'status' in err && err.status === 409 && attempt < 4) {
+          timer = setTimeout(() => void load(attempt + 1), 1000 * (attempt + 1))
+        } else setError(err instanceof Error ? err.message : t("Kunne ikke hente abonnementet."))
+      }
     }
     void load()
-    return () => { cancelled = true }
-  }, [isAuthenticated, firebaseUser, business, configured, params, request, retry, t])
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [isAuthenticated, firebaseUser, businessId, configured, params, request, retry, t, refreshBusiness])
 
   async function pay(plan?: Plan, cancel = false) {
     setBusy(cancel ? 'cancel' : plan || 'portal'); setError('')
@@ -86,12 +100,12 @@ export default function PricingClient({ configured, testMode, embedded = false }
       {testMode && configured && <div className="billing-notice">{t("Testmodus: Betalingene her er testbetalinger. Ingen ekte penger trekkes.")}</div>}
       {params.get('checkout') === 'canceled' && <div className="billing-notice">{t("Betalingen ble avbrutt. Abonnementet ditt er ikke endret.")}</div>}
       {notice && <div role="status" className="billing-notice billing-success">{notice}</div>}
-      {error && <div role="alert" className="billing-error">{error} <button onClick={() => setRetry(n => n + 1)}>{t("Prøv igjen")}</button></div>}
+      {error && <div role="alert" className="billing-error">{error} <button onClick={() => setRetry({ syncStripe: Boolean(account?.canManage) })}>{t("Prøv igjen")}</button></div>}
 
       {account && <section className="billing-account" aria-label={t("Ditt abonnement")}>
         <div><span className="billing-small">{business?.name} · {t("DITT ABONNEMENT")}</span><h2>{planName(account.plan)}</h2>
           {account.manualPlan && <p>{no ? 'Vintra har gitt ekstra tilgang uten tillegg i pris. Eventuell fakturering fortsetter som før.' : 'Vintra granted additional access at no extra cost. Existing billing continues unchanged.'}</p>}
-          {account.billing?.cancelAtPeriodEnd && <p>{no ? "Avsluttes" : "Ends on"} {new Date(account.billing.currentPeriodEnd * 1000).toLocaleDateString(locale)}{no ? ". Du beholder tilgangen ut perioden." : ". You keep access until the end of the period."}</p>}
+          {account.billing?.cancelAtPeriodEnd && account.billing.plan !== 'free' && account.plan !== 'free' && <p>{no ? "Avsluttes" : "Ends on"} {new Date(account.billing.currentPeriodEnd * 1000).toLocaleDateString(locale)}{no ? ". Du beholder tilgangen ut perioden." : ". You keep access until the end of the period."}</p>}
           {account.billing && !['active', 'trialing', 'canceled'].includes(account.billing.status) && <p>{t("Betalingen trenger oppfølging. Oppdater betalingsmåten i kundeportalen.")}</p>}
         </div>
         <div className="billing-usage"><span>{account.usage.conversations} / {PLANS[account.plan].conversations} {t("samtaler i dag")}</span>
@@ -108,7 +122,7 @@ export default function PricingClient({ configured, testMode, embedded = false }
             </button>
             <small>{no ? 'Bekreft oppsigelsen hos Stripe. Du beholder tilgangen ut den betalte perioden.' : 'Confirm cancellation in Stripe. You keep access until the end of your paid period.'}</small>
           </>}
-          <button onClick={() => { setRetry(n => n + 1); void refreshBusiness() }}>{t("Oppdater status")}</button>
+          <button onClick={() => setRetry({ syncStripe: account.canManage })}>{t("Oppdater status")}</button>
         </div>
       </section>}
 
@@ -129,6 +143,7 @@ export default function PricingClient({ configured, testMode, embedded = false }
               <li><FiCheck />{info.members} {info.members === 1 ? t("teammedlem") : t("teammedlemmer")}</li>
               <li><FiCheck />{t("AI-svar og menneskelig oppfølging")}</li>
               <li><FiCheck />{plan === 'free' ? t("Grunnleggende utseende") : t("Orb-knapp, glassutseende og egne ikoner")}</li>
+              <li><FiCheck />{plan === 'free' ? t("Med «Made by VintraNordic»") : t("Uten «Made by VintraNordic»")}</li>
             </ul>
             {plan === 'free' ? <Link className="billing-cta" href={isAuthenticated ? (embedded ? '/admin?section=builder' : '/landings/auth/chatWidget') : '/auth/signup'}>{isAuthenticated ? t("Åpne widgeten") : t("Start gratis")}<FiArrowRight /></Link>
               : !isAuthenticated ? <Link className="billing-cta" href="/auth/login?next=%2Fpriser">{no ? "Logg inn og velg" : "Sign in and choose"} {planName(plan)}<FiArrowRight /></Link>

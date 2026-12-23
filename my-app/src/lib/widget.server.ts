@@ -6,6 +6,7 @@ import type {
   ChatWidgetConfig,
 } from '@/types/database'
 import { getEffectiveBusinessPlan, getPlanLimits, sanitizeChatWidgetConfigForPlan } from '@/lib/subscription'
+import { paidPlan } from '@/lib/billing/catalog.mjs'
 
 const launcherIconChoiceMap: Record<string, string> = {
   chat: 'FiMessageCircle',
@@ -236,6 +237,8 @@ export function publicWidgetPayload(business: WidgetBusinessRecord) {
   return {
     businessName: business.name,
     widgetKey: business.chatWidgetKey,
+    // Public config hides billing details. Derive branding from the enforced plan before redaction.
+    showVintraBranding: !paidPlan(business.chatWidgetConfig?.plan),
     widgetConfig: toPublicWidgetConfig(business.chatWidgetConfig),
     assistantEnabled: business.chatAssistantConfig?.enabled ?? true,
     assistantConfig: toPublicAssistantConfig(business.chatAssistantConfig),
@@ -276,13 +279,15 @@ export async function getBusinessByWidgetKey(
 
         const limit = getPlanLimits(enforcedPlan).maxWidgets
         const allWidgets = limit === null ? null : await businessRef.collection('chatWidgets').get()
+        const primary = String(businessData.chatWidgetKey || '')
         const ordered = (allWidgets?.docs || []).sort((a, b) => {
-          const primary = String(businessData.chatWidgetKey || '')
           if (a.id === primary) return -1
           if (b.id === primary) return 1
           return (a.data().createdAt?.toMillis?.() || 0) - (b.data().createdAt?.toMillis?.() || 0) || a.id.localeCompare(b.id)
         })
-        if (limit !== null && !ordered.slice(0, limit).some(w => w.id === widgetKey)) return null
+        // A legacy primary is still served by the fallback below and occupies one slot.
+        const legacyCount = primary && !ordered.some(w => w.id === primary) ? 1 : 0
+        if (limit !== null && !ordered.slice(0, limit - legacyCount).some(w => w.id === widgetKey)) return null
         return {
           id: businessSnap.id,
           name: String(businessData.name || ''),

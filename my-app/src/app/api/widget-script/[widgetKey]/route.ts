@@ -17,6 +17,7 @@ import { getBusinessByWidgetKey } from '@/lib/widget.server'
 import { isWidgetOriginPermitted } from '@/lib/widget-security'
 import { createWidgetMessageScroll, installWidgetMobileViewport, shouldAnimateWidgetLauncher, patchWidgetMarkup, widgetMobileQuery } from '@/lib/widget-mobile.mjs'
 import { ORB_ICON_SVG } from '@/components/chat/OrbIcon'
+import { siteConfig } from '@/lib/site-config'
 
 function serializeForJs(value: unknown) {
   return JSON.stringify(value)
@@ -547,6 +548,7 @@ export async function GET(
       launcherLabel: bubble.launcherLabel,
       showStatus: bubble.showStatus,
       iconChoice: bubble.iconChoice,
+      orbStyle: bubble.iconChoice === 'orb' ? bubble.orbStyle : undefined,
       borderType: bubble.borderType,
       shape: bubble.shape,
       shadowType: bubble.shadowType,
@@ -986,6 +988,7 @@ export async function GET(
     focusWhenReady: false,
     assistantConfig: null,
     configLoaded: false,
+    showVintraBranding: true,
     messages: [],
     aiMessages: [],
     supportMessages: [],
@@ -2479,7 +2482,7 @@ export async function GET(
     var node;
     while ((node = walker.nextNode())) {
       var parent = node.parentElement;
-      if (!parent || parent.closest('textarea, input, select, .message, [data-original-text], script, style')) continue;
+      if (!parent || parent.closest('textarea, input, select, .message, [data-original-text], [translate="no"], script, style')) continue;
       var current = node.textContent.trim();
       var original = node.__vintraSource && current === node.__vintraTranslated ? node.__vintraSource : current;
       node.__vintraSource = original;
@@ -2898,7 +2901,7 @@ export async function GET(
       appearance.glassLookEnabled ? 'theme-glass-look' : ''
     ]);
     var position = getPosition(config);
-    var iconChoice = bubbleStyle.iconChoice === 'orb' ? 'chat' : (bubbleStyle.iconChoice || 'chat');
+    var iconChoice = bubbleStyle.iconChoice || 'chat';
     var orbStyle = getOrbStyle(config);
     var bubbleIcon = renderConfiguredWidgetIconSlot(getInterfaceIcon('launcherIcon', '')) || renderIconSlot(icons[iconChoice] || icons.chat);
     var shouldAnimateBubble =
@@ -3053,6 +3056,7 @@ export async function GET(
               '</div>' + translationNoticeMarkup() +
             '</div>'
           )) +
+          (state.showVintraBranding ? '<div class="widget-vintra-credit" translate="no">Made by <a href="${siteConfig.publicUrl}" target="_blank" rel="noopener noreferrer">VintraNordic</a></div>' : '') +
           getImageLightboxMarkup() +
           '</div>' +
           (shouldShowSupportGate() ? (
@@ -3131,6 +3135,7 @@ export async function GET(
       if (!json || !json.widgetConfig) throw new Error('Failed to load widget config');
 
       state.config = json.widgetConfig;
+      state.showVintraBranding = json.showVintraBranding !== false;
       state.assistantConfig = json.assistantConfig || null;
       state.assistantEnabled = json.assistantEnabled !== false;
       state.configLoaded = true;

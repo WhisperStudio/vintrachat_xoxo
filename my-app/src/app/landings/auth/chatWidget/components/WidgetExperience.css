@@ -7,6 +7,22 @@
 .vintra-widget :is(button, input, textarea) { font: inherit; }
 .vintra-widget :is(button, textarea, input, [role='button']):focus-visible { outline: 3px solid var(--chat-primary); outline-offset: 3px; }
 .vintra-widget .chat-widget.open .chat-content { display: flex; flex-direction: column; overflow: hidden; }
+.vintra-widget .widget-vintra-credit {
+  flex: none;
+  text-align: center;
+  padding: 0 12px 9px;
+  background: var(--chat-bg);
+  color: var(--chat-text);
+  font-size: 11px;
+  line-height: 16px;
+}
+.vintra-widget .widget-vintra-credit a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vintra-widget .widget-vintra-credit a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .vintra-widget .chat-widget.open .chat-body {
   flex: 1 1 auto;
   height: auto;
