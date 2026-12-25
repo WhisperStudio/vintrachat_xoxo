@@ -477,7 +477,7 @@ export default function AdminWorkspace({ billingConfigured, billingTestMode }: {
 
           {activeTab === 'analytics' && (
             <div ref={analyticsPanelRef}>
-              <AdminAnalyticsPanel selectedWidgetKey={resolvedWidgetKey} theme={adminTheme} />
+              <AdminAnalyticsPanel selectedWidgetName={selectedWidget?.name} selectedWidgetKey={resolvedWidgetKey} theme={adminTheme} />
             </div>
           )}
 

@@ -2,7 +2,7 @@
 
 import LoadingAnimation from '@/components/LoadingAnimation'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
   FiActivity,
   FiClock,
@@ -19,14 +19,16 @@ import { useAuth } from '@/context/AuthContext'
 import { getBusinessChatAnalytics, getRecentAiChatLogs, getSupportChats, getSupportTasks } from '@/lib/chat.service'
 import {
   getAnalyticsDayKey,
+  getAnalyticsRangeStart,
+  getAnalyticsPeriodDays,
+  buildWeekdayActivity,
   getAnalyticsHourKey,
-  getAnalyticsMonthKey,
   getAnalyticsWeekdayIndex,
   normalizeChatAnalytics,
 } from '@/lib/chat-analytics'
 import { adminAnalyticsI18n, useVintraLanguage } from '@/lib/i18n'
 import type { AiChatLog, ChatAnalytics, ChatAnalyticsEvent, SupportChatSession, SupportTask } from '@/types/database'
-import AdminCandlestickChart, { type CandlestickPoint } from './AdminCandlestickChart'
+import AnalyticsBars from './AnalyticsBars'
 import AdminDropdown from './AdminDropdown'
 import './admin-components.css'
 
@@ -100,32 +102,6 @@ function loadGoogleCharts() {
   })
 }
 
-function getRangeStart(range: AnalyticsRange) {
-  const now = new Date()
-  switch (range) {
-    case '24h':
-      return new Date(now.getTime() - 24 * 60 * 60 * 1000)
-    case '7d':
-      return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)
-    case '30d':
-      return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-    default:
-      return new Date(0)
-  }
-}
-
-function getTimelineBucketStart(date: Date, range: AnalyticsRange) {
-  const bucket = new Date(date)
-
-  if (range === '24h') {
-    bucket.setMinutes(0, 0, 0)
-    return bucket
-  }
-
-  bucket.setHours(0, 0, 0, 0)
-  return bucket
-}
-
 function buildRangeAnalytics(events: ChatAnalyticsEvent[]): RangeAnalytics {
   const sessionStarts = new Set<string>()
   const supportRequestedSessions = new Set<string>()
@@ -150,7 +126,6 @@ function buildRangeAnalytics(events: ChatAnalyticsEvent[]): RangeAnalytics {
         break
       case 'visitor-message':
       case 'assistant-reply':
-      case 'support-message':
         totalMessages += 1
         break
       case 'support-request':
@@ -159,6 +134,9 @@ function buildRangeAnalytics(events: ChatAnalyticsEvent[]): RangeAnalytics {
         supportChatSessions.add(event.sessionId)
         break
       case 'support-message':
+        totalMessages += 1
+        supportChatSessions.add(event.sessionId)
+        break
       case 'support-open':
       case 'support-returned':
         supportChatSessions.add(event.sessionId)
@@ -187,17 +165,6 @@ function buildRangeAnalytics(events: ChatAnalyticsEvent[]): RangeAnalytics {
   }
 }
 
-function buildEmptyTimelineBuckets(range: AnalyticsRange) {
-  const now = new Date()
-  const start = getRangeStart(range)
-  const placeholderStart = start.getTime() === 0 ? new Date(now.getTime() - 24 * 60 * 60 * 1000) : start
-
-  return [
-    { bucket: placeholderStart, activity: 0, handovers: 0 },
-    { bucket: now, activity: 0, handovers: 0 },
-  ]
-}
-
 function countryCodeToFlagImage(countryCode?: string) {
   const normalized = String(countryCode || '').trim().toUpperCase()
 
@@ -208,50 +175,13 @@ function countryCodeToFlagImage(countryCode?: string) {
   return `https://flagcdn.com/w40/${normalized.toLowerCase()}.png`
 }
 
-function eventLabel(kind: ChatAnalyticsEvent['kind']) {
-  switch (kind) {
-    case 'session-start':
-      return 'Session created'
-    case 'visitor-message':
-      return 'Visitor message'
-    case 'assistant-reply':
-      return 'AI reply'
-    case 'support-request':
-      return 'Support request'
-    case 'support-message':
-      return 'Human reply'
-    case 'support-open':
-      return 'Human accepted'
-    case 'support-returned':
-      return 'Returned to AI'
-    default:
-      return 'Event'
-  }
-}
-
 function getWeekdayLabels(language: 'no' | 'en') {
   return language === 'no'
     ? ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn']
     : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 }
 
-function getHourLabel(hour: number) {
-  return `${String(hour).padStart(2, '0')}:00`
-}
-
-function addDays(date: Date, days: number) {
-  const next = new Date(date)
-  next.setDate(next.getDate() + days)
-  return next
-}
-
-function addMonths(date: Date, months: number) {
-  const next = new Date(date)
-  next.setMonth(next.getMonth() + months)
-  return next
-}
-
-export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'light' }: { selectedWidgetKey?: string; theme?: 'light' | 'dark' }) {
+export default function AdminAnalyticsPanel({ selectedWidgetKey = '', selectedWidgetName = '', theme = 'light' }: { selectedWidgetKey?: string; selectedWidgetName?: string; theme?: 'light' | 'dark' }) {
   const { dbUser } = useAuth()
   const { language } = useVintraLanguage()
   const text = adminAnalyticsI18n[language]
@@ -262,14 +192,9 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
   const [loading, setLoading] = useState(true)
   const [chartReady, setChartReady] = useState(false)
   const [view, setView] = useState<AnalyticsView>('overview')
-  const [range, setRange] = useState<AnalyticsRange>('all')
+  const [range, setRange] = useState<AnalyticsRange>('7d')
   const [selectedCountry, setSelectedCountry] = useState<string | null>(null)
-  const overviewRef = useRef<HTMLDivElement | null>(null)
-  const timelineRef = useRef<HTMLDivElement | null>(null)
   const geographyRef = useRef<HTMLDivElement | null>(null)
-  const viewToggleRef = useRef<HTMLDivElement | null>(null)
-  const viewButtonRefs = useRef<Partial<Record<AnalyticsView, HTMLButtonElement | null>>>({})
-  const [viewIndicator, setViewIndicator] = useState<{ left: number; width: number } | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -317,7 +242,7 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
         if (!mounted || !window.google?.charts) return
 
         window.google.charts.load('current', {
-          packages: ['corechart', 'geochart'],
+          packages: ['geochart'],
         })
 
         window.google.charts.setOnLoadCallback(() => {
@@ -335,7 +260,7 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
     }
   }, [])
 
-  const rangeStart = useMemo(() => getRangeStart(range), [range])
+  const rangeStart = useMemo(() => getAnalyticsRangeStart(range), [range])
   const dailyStats = useMemo(() => analytics.dailyStats || {}, [analytics.dailyStats])
 
   const timelineEvents = useMemo(() => {
@@ -470,7 +395,7 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
       .filter((log) => log.countryCode === selectedCountry)
       .flatMap((log) =>
         log.messages
-          .filter((message) => message.role === 'user')
+          .filter((message) => message.role === 'user' && message.createdAt >= rangeStart)
           .map((message) => ({
             ...message,
             countryCode: log.countryCode,
@@ -481,7 +406,7 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
       )
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, 4)
-  }, [filteredAiChatLogs, selectedCountry])
+  }, [filteredAiChatLogs, selectedCountry, rangeStart])
 
   const effectiveRangeAnalytics = useMemo(() => {
     const totalSessions = Math.max(rangeAnalytics.totalSessions, artifactSessionCount)
@@ -553,704 +478,340 @@ export default function AdminAnalyticsPanel({ selectedWidgetKey = '', theme = 'l
     ] satisfies AnalyticsCard[]
   }, [effectiveRangeAnalytics, filteredSupportChats, filteredSupportTasks, language, text])
 
+  const no = language === 'no'
+  const locale = no ? 'nb-NO' : 'en-GB'
+  const periodDays = useMemo(() => {
+    const first = Object.keys(dailyStats).sort()[0] || getAnalyticsDayKey()
+    return getAnalyticsPeriodDays(range === 'all' ? new Date(first + 'T12:00:00Z') : rangeStart)
+  }, [dailyStats, range, rangeStart])
+
   const timelineBuckets = useMemo(() => {
-    if (!selectedWidgetKey && Object.keys(dailyStats).length > 0) {
-      const buckets: Array<{ bucket: Date; activity: number; handovers: number }> = []
-
-      if (range === '24h') {
-        const now = new Date()
-        const start = new Date(now.getTime() - 23 * 60 * 60 * 1000)
-        start.setMinutes(0, 0, 0)
-
-        for (let index = 0; index < 24; index += 1) {
-          const bucket = new Date(start.getTime() + index * 60 * 60 * 1000)
-          const dayKey = getAnalyticsDayKey(bucket)
-          const hourKey = getAnalyticsHourKey(bucket)
-          const day = dailyStats[dayKey]
-          const handovers = timelineEvents.filter((event) => {
-            const createdAt = new Date(event.createdAt)
-            return (
-              getAnalyticsDayKey(createdAt) === dayKey &&
-              getAnalyticsHourKey(createdAt) === hourKey &&
-              (event.kind === 'support-request' || event.kind === 'support-open')
-            )
-          }).length
-
-          buckets.push({
-            bucket,
-            activity: Number(day?.hours?.[hourKey] || 0),
-            handovers,
-          })
-        }
-
-        return buckets
-      }
-
-      if (range === 'all') {
-        const monthMap = new Map<string, { bucket: Date; activity: number; handovers: number }>()
-
-        Object.entries(dailyStats).forEach(([dayKey, day]) => {
-          const bucketKey = getAnalyticsMonthKey(`${dayKey}T12:00:00`)
-          const monthEntry =
-            monthMap.get(bucketKey) ||
-            {
-              bucket: new Date(`${bucketKey}-01T12:00:00`),
-              activity: 0,
-              handovers: 0,
-            }
-
-          monthEntry.activity += Number(day.totalSessions || 0)
-          monthEntry.handovers += Number(day.supportRequests || 0)
-          monthMap.set(bucketKey, monthEntry)
+    if (range === '24h') {
+      const start = Math.floor(rangeStart.getTime() / 3600000) * 3600000
+      return Array.from({ length: 25 }, (_, i) => {
+        const bucket = new Date(start + i * 3600000)
+        const events = timelineEvents.filter(event => {
+          const time = new Date(event.createdAt).getTime()
+          return time >= bucket.getTime() && time < bucket.getTime() + 3600000
         })
-
-        return Array.from(monthMap.values()).sort((a, b) => a.bucket.getTime() - b.bucket.getTime())
-      }
-
-      const totalDays = range === '30d' ? 30 : 7
-      const start = new Date()
-      start.setHours(12, 0, 0, 0)
-      start.setDate(start.getDate() - (totalDays - 1))
-
-      for (let index = 0; index < totalDays; index += 1) {
-        const bucket = addDays(start, index)
-        const dayKey = getAnalyticsDayKey(bucket)
-        const day = dailyStats[dayKey]
-        buckets.push({
-          bucket,
-          activity: Number(day?.totalSessions || 0),
-          handovers: Number(day?.supportRequests || 0),
-        })
-      }
-
-      return buckets
+        return { detail: bucket.toLocaleString(locale, { timeZone: 'Europe/Oslo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), label: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }).format(bucket), value: events.filter(e => ['visitor-message', 'assistant-reply', 'support-message', 'support-request'].includes(e.kind)).length, secondary: events.filter(e => e.kind === 'support-request').length }
+      })
     }
-
-    const map = new Map<number, { bucket: Date; activity: number; handovers: number }>()
-
-    timelineEvents.forEach((event) => {
-      const date = new Date(event.createdAt)
-      const bucketStart = getTimelineBucketStart(date, range)
-      const bucketKey = bucketStart.getTime()
-      const current = map.get(bucketKey) || {
-        bucket: bucketStart,
-        activity: 0,
-        handovers: 0,
-      }
-
-      current.activity += 1
-      if (event.kind === 'support-request' || event.kind === 'support-open') {
-        current.handovers += 1
-      }
-
-      map.set(bucketKey, current)
+    const groups = new Map<string, { label: string; value: number; secondary: number }>()
+    periodDays.forEach(day => {
+      const key = range === 'all' ? day.slice(0, 7) : day
+      const date = new Date(day + 'T12:00:00Z')
+      const item = groups.get(key) || { label: date.toLocaleDateString(locale, range === 'all' ? { month: 'short', year: '2-digit' } : { day: 'numeric', month: 'short' }), value: 0, secondary: 0 }
+      item.value += Number(dailyStats[day]?.totalMessages || 0)
+      item.secondary += Number(dailyStats[day]?.supportRequests || 0)
+      groups.set(key, item)
     })
-
-    return Array.from(map.values()).sort((a, b) => a.bucket.getTime() - b.bucket.getTime())
-  }, [dailyStats, range, selectedWidgetKey, timelineEvents])
-
-  const visitorEvents = useMemo(
-    () => timelineEvents.filter((event) => event.kind === 'visitor-message'),
-    [timelineEvents]
-  )
+    return [...groups.values()]
+  }, [dailyStats, locale, periodDays, range, rangeStart, timelineEvents])
 
   const timelinePeakHours = useMemo(() => {
-    const counts = Array.from({ length: 24 }, (_, hour) => ({
-      hour,
-      count: 0,
+    const counts = Array.from({ length: 24 }, (_, hour) => ({ label: String(hour).padStart(2, '0'), value: 0 }))
+    if (range === '24h') {
+      timelineEvents.filter(e => ['visitor-message', 'assistant-reply', 'support-message', 'support-request'].includes(e.kind)).forEach(event => {
+        counts[Number(getAnalyticsHourKey(event.createdAt))].value += 1
+      })
+    } else {
+      periodDays.forEach(day => counts.forEach((entry, hour) => { entry.value += Number(dailyStats[day]?.hours?.[String(hour).padStart(2, '0')] || 0) }))
+    }
+    return counts
+  }, [dailyStats, periodDays, range, timelineEvents])
+
+  const weeklyActivity = useMemo(() => {
+    const values = buildWeekdayActivity(dailyStats, periodDays, range !== '7d')
+    return getWeekdayLabels(language).map((label, index) => ({
+      label,
+      value: values[index],
+      current: range === '7d' && index === getAnalyticsWeekdayIndex(new Date()),
     }))
+  }, [dailyStats, language, periodDays, range])
 
-    if (!selectedWidgetKey && Object.keys(dailyStats).length > 0) {
-      Object.entries(dailyStats)
-        .filter(([dayKey]) => dayKey >= getAnalyticsDayKey(rangeStart))
-        .forEach(([, day]) => {
-        Array.from({ length: 24 }, (_, hour) => {
-          counts[hour].count += Number(day.hours?.[String(hour).padStart(2, '0')] || 0)
-          return hour
-        })
-        })
-    } else {
-      visitorEvents.forEach((event) => {
-        const createdAt = new Date(event.createdAt)
-        counts[createdAt.getHours()].count += 1
-      })
-    }
-
-    return counts.sort((a, b) => b.count - a.count).slice(0, 6)
-  }, [dailyStats, rangeStart, selectedWidgetKey, visitorEvents])
-
-  const weekdayHourActivity = useMemo(() => {
-    const start = new Date()
-    start.setMonth(start.getMonth() - 12)
-    start.setHours(0, 0, 0, 0)
-
-    const end = new Date()
-    end.setHours(23, 59, 59, 999)
-
-    const weekdayLabels = getWeekdayLabels(language)
-    const weekdayOccurrences = Array.from({ length: 7 }, () => 0)
-
-    for (const day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) {
-      const weekdayIndex = (day.getDay() + 6) % 7
-      weekdayOccurrences[weekdayIndex] += 1
-    }
-
-    const totals = Array.from({ length: 7 }, (_, dayIndex) =>
-      Array.from({ length: 24 }, (_, hour) => ({
-        dayIndex,
-        dayLabel: weekdayLabels[dayIndex],
-        hour,
-        hourLabel: getHourLabel(hour),
-        total: 0,
-        value: 0,
-      }))
-    )
-
-    if (!selectedWidgetKey && Object.keys(dailyStats).length > 0) {
-      Object.entries(dailyStats).forEach(([dayKey, day]) => {
-        const date = new Date(`${dayKey}T12:00:00`)
-        if (date < start || date > end) return
-
-        const dayIndex = getAnalyticsWeekdayIndex(date)
-        Array.from({ length: 24 }, (_, hour) => {
-          totals[dayIndex][hour].total += Number(day.hours?.[String(hour).padStart(2, '0')] || 0)
-          return hour
-        })
-      })
-    } else {
-      visitorEvents.forEach((event) => {
-        const createdAt = new Date(event.createdAt)
-        if (createdAt < start || createdAt > end) return
-        const dayIndex = (createdAt.getDay() + 6) % 7
-        const hour = createdAt.getHours()
-        totals[dayIndex][hour].total += 1
-      })
-    }
-
-    return totals.flatMap((weekdayEntries, dayIndex) =>
-      weekdayEntries.map((entry) => ({
-        dayIndex: entry.dayIndex,
-        dayLabel: entry.dayLabel,
-        hour: entry.hour,
-        hourLabel: entry.hourLabel,
-        value: Math.round(entry.total / Math.max(1, weekdayOccurrences[dayIndex])),
-      }))
-    )
-  }, [dailyStats, language, selectedWidgetKey, visitorEvents])
-
-  const weekdayHourActivityMax = useMemo(
-    () => weekdayHourActivity.reduce((maxValue, entry) => Math.max(maxValue, entry.value), 0),
-    [weekdayHourActivity]
-  )
-
-  const weeklyCandlestickData = useMemo<CandlestickPoint[]>(() => {
-    return weekdayHourActivity
-  }, [weekdayHourActivity])
+  const recentChats = useMemo(() => {
+    const sessions = new Map<string, AiChatLog | SupportChatSession>()
+    ;[...filteredAiChatLogs, ...filteredSupportChats].filter(chat => chat.updatedAt >= rangeStart).forEach(chat => {
+      const previous = sessions.get(chat.sessionId)
+      if (!previous || chat.updatedAt > previous.updatedAt) sessions.set(chat.sessionId, chat)
+    })
+    return [...sessions.values()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 5)
+  }, [filteredAiChatLogs, filteredSupportChats, rangeStart])
 
   useEffect(() => {
-    if (!chartReady || !window.google?.charts) return
-
-    const google = window.google
-    const chartNode = overviewRef.current || timelineRef.current || geographyRef.current
-    const styles = chartNode ? getComputedStyle(chartNode) : null
-    const color = (token: string, fallback: string) => styles?.getPropertyValue(token).trim() || fallback
-    const palette = {
-      text: color('--admin-muted', theme === 'dark' ? '#a4b6ce' : '#536780'),
-      grid: color('--admin-border', theme === 'dark' ? '#293d58' : '#dbe4ef'),
-      empty: color('--admin-surface-soft', theme === 'dark' ? '#16253b' : '#f5f8fc'),
-      blue: color('--admin-chart-active', '#2563eb'),
-      teal: color('--admin-chart-teal', '#168577'),
-      violet: color('--admin-chart-violet', '#8064c5'),
+    if (!chartReady || !window.google?.visualization || view !== 'geography' || !geographyRef.current || !countryEntries.length) return
+    const node = geographyRef.current
+    const draw = () => {
+      const google = window.google
+      const data = google.visualization.arrayToDataTable([[text.chartLabels.country, text.chartLabels.sessions], ...countryEntries])
+      new google.visualization.GeoChart(node).draw(data, { backgroundColor: 'transparent', colorAxis: { colors: ['#dcece8', '#168577'] }, datalessRegionColor: getComputedStyle(node).getPropertyValue('--admin-surface-soft').trim() || '#edf2f5', legend: 'none' })
     }
+    draw()
+    const observer = new ResizeObserver(draw)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [chartReady, countryEntries, text, theme, view, loading])
 
-    if (view === 'overview' && overviewRef.current) {
-      const hasOverviewData =
-        rangeAnalytics.aiOnlySessions > 0 ||
-        rangeAnalytics.supportRequests > 0 ||
-        rangeAnalytics.savedSupportChats > 0
+  if (loading) return <div className="infoCard adminDataCard"><h1>{text.title}</h1><LoadingAnimation label={text.loading} /></div>
 
-      const pieData = google.visualization.arrayToDataTable([
-        [text.chartLabels.type, text.chartLabels.count],
-        ...(hasOverviewData
-          ? [
-              [text.chartLabels.aiOnly, rangeAnalytics.aiOnlySessions],
-              [text.chartLabels.supportRequested, rangeAnalytics.supportRequests],
-              [text.chartLabels.savedFollowUps, rangeAnalytics.savedSupportChats],
-            ]
-          : [[text.chartLabels.noData, 1]]),
-      ])
-
-      const pieChart = new google.visualization.PieChart(overviewRef.current)
-      pieChart.draw(pieData, {
-        backgroundColor: 'transparent',
-        pieHole: 0.72,
-        legend: { position: 'bottom', textStyle: { color: palette.text, fontName: 'Inter' } },
-        chartArea: { left: 10, top: 10, width: '92%', height: '82%' },
-        colors: hasOverviewData ? [palette.blue, palette.teal, palette.violet] : [palette.grid],
-        pieSliceText: 'none',
-        tooltip: { isHtml: true, textStyle: { color: palette.text, fontName: 'Inter' } },
-        fontName: 'Inter',
-      })
-    }
-
-    if (view === 'timeline' && timelineRef.current) {
-      const lineChart = new google.visualization.LineChart(timelineRef.current)
-      const chartTimelineBuckets =
-        timelineBuckets.length > 0 ? timelineBuckets : buildEmptyTimelineBuckets(range)
-
-      const lineData = google.visualization.arrayToDataTable([
-        [text.chartLabels.time, text.chartLabels.activity, text.chartLabels.handovers],
-        ...chartTimelineBuckets.map((bucket) => [bucket.bucket, bucket.activity, bucket.handovers]),
-      ])
-
-      lineChart.draw(lineData, {
-        backgroundColor: 'transparent',
-        legend: { position: 'bottom', textStyle: { color: palette.text, fontName: 'Inter' } },
-        chartArea: { left: 56, top: 24, width: '84%', height: '68%' },
-        colors: [palette.blue, palette.teal],
-        pointSize: 5,
-        hAxis: {
-          textStyle: { color: palette.text, fontName: 'Inter' },
-          gridlines: { color: palette.grid },
-          format: range === '24h' ? 'HH:mm' : range === 'all' ? 'MMM yyyy' : 'MMM d',
-        },
-        vAxis: {
-          textStyle: { color: palette.text, fontName: 'Inter' },
-          gridlines: { color: palette.grid },
-          minValue: 0,
-          format: '0',
-          viewWindow: { min: 0 },
-        },
-        tooltip: { isHtml: true, textStyle: { color: palette.text, fontName: 'Inter' } },
-        fontName: 'Inter',
-      })
-    }
-
-    if (view === 'geography' && geographyRef.current && countryEntries.length > 0) {
-      const geoData = google.visualization.arrayToDataTable([
-        [text.chartLabels.country, text.chartLabels.sessions],
-        ...countryEntries,
-      ])
-
-      const geoChart = new google.visualization.GeoChart(geographyRef.current)
-      geoChart.draw(geoData, {
-        backgroundColor: 'transparent',
-        colorAxis: { colors: [palette.grid, palette.violet, palette.blue] },
-        datalessRegionColor: palette.empty,
-        defaultColor: palette.text,
-        legend: 'none',
-        tooltip: { isHtml: true, textStyle: { color: palette.text, fontName: 'Inter' } },
-      })
-    }
-  }, [
-    chartReady,
-    theme,
-    countryEntries,
-    range,
-    rangeAnalytics.aiOnlySessions,
-    rangeAnalytics.savedSupportChats,
-    rangeAnalytics.supportRequests,
-    text,
-    timelineBuckets,
-    view,
-  ])
-  const topCountries = countryEntries.slice(0, 8)
-
-  useLayoutEffect(() => {
-    const updateIndicator = () => {
-      const toggleEl = viewToggleRef.current
-      const activeButton = viewButtonRefs.current[view]
-
-      if (!toggleEl || !activeButton) {
-        setViewIndicator(null)
-        return
-      }
-
-      const toggleRect = toggleEl.getBoundingClientRect()
-      const buttonRect = activeButton.getBoundingClientRect()
-
-      setViewIndicator({
-        left: buttonRect.left - toggleRect.left,
-        width: buttonRect.width,
-      })
-    }
-
-    updateIndicator()
-    window.addEventListener('resize', updateIndicator)
-    return () => window.removeEventListener('resize', updateIndicator)
-  }, [view])
-
-  if (loading) {
-    return (
-      <div className="infoCard adminDataCard">
-        <h1>{text.title}</h1>
-        <LoadingAnimation label={text.loading} />
+  const countryList = <div className="adminAnalyticsCountryList">
+    {countryEntries.length ? countryEntries.slice(0,8).map(([country,count]) => <button key={country} type="button" className={'adminAnalyticsCountryRow ' + (selectedCountry === country ? 'is-active' : '')} onClick={() => setSelectedCountry(country)}>
+      <strong>
+        {countryCodeToFlagImage(country) ? <img className="adminAnalyticsCountryFlag" src={countryCodeToFlagImage(country)!} alt=""/> : <FiGlobe/>}{country === 'XX' ? (no ? 'Ukjent land' : 'Unknown country') : country}
+      </strong>
+      <span>
+        {count}
+      </span>
+    </button>) : <p className="adminTaskEmptyState">
+      {text.noCountryData}
+    </p>}
+  </div>
+  const countryMessages = <section className="adminAnalyticsChartCard">
+    <div className="adminAnalyticsChartHeader">
+      <h2>
+        {text.recentCountryMessages}
+      </h2>
+      <p>
+        {text.recentCountryMessagesBody}
+      </p>
+    </div>
+    <div className="adminAnalyticsMessageFeed">
+      <div className="adminAnalyticsMessageFeedHeader">
+        <span>
+          {text.messagesFrom}
+        </span>
+        <strong>
+          {selectedCountry}
+        </strong>
       </div>
-    )
-  }
-
-  return (
-    <div className="infoCard adminDataCard adminAnalyticsPanel">
-      <div className="adminSectionHeader adminAnalyticsHeader">
-        <div>
-          <h1>{text.title}</h1>
-          <p className="adminDataHint">{text.body}</p>
-          {selectedWidgetKey ? (
-            <p className="adminDataHint">
-              {text.showingWidget} <strong>{selectedWidgetKey}</strong>.
-            </p>
-          ) : null}
-        </div>
+      {selectedCountryMessages.length ? selectedCountryMessages.map(message => <article key={message.id} className="adminAnalyticsMessageCard">
+        <p>
+          {message.text}
+        </p>
+        <small>
+          {text.messageSentAt} {message.createdAt.toLocaleString(locale, { timeZone: 'Europe/Oslo' })}
+        </small>
+      </article>) : <p className="adminTaskEmptyState">
+        {text.recentCountryMessagesEmpty}
+      </p>}
+    </div>
+  </section>
+  return <div className="infoCard adminDataCard adminAnalyticsPanel">
+    <div className="adminSectionHeader adminAnalyticsHeader">
+      <div>
+        <h1>
+          {text.title}
+        </h1>
+        <p className="adminDataHint">
+          {no ? 'Samtaler, meldinger og aktivitet over tid.' : 'Conversations, messages and activity over time.'}
+        </p>
+        {selectedWidgetKey && <p className="adminDataHint">
+          {no ? 'Viser analysen for chat' : 'Showing analytics for chat'} <strong>
+            {selectedWidgetName || (no ? 'Valgt chat' : 'Selected chat')}
+          </strong>.</p>}
       </div>
-
-      <div className="adminAnalyticsControls">
-        <div className="adminAnalyticsBadge">
-          {rangeAnalytics.lastActivityAt
-            ? `${text.updated} ${new Date(rangeAnalytics.lastActivityAt).toLocaleString()}`
-            : text.noRecentActivity}
-        </div>
-
-        <div className="adminAnalyticsViewToggle" ref={viewToggleRef}>
-          {viewIndicator ? (
-            <span
-              className="adminAnalyticsViewToggleIndicator"
-              style={{
-                transform: `translateX(${viewIndicator.left}px)`,
-                width: `${viewIndicator.width}px`,
-              }}
-            />
-          ) : null}
-          {(['overview', 'timeline', 'weekly', 'geography'] as AnalyticsView[]).map((nextView) => {
-            const icon =
-              nextView === 'overview'
-                ? <FiPieChart />
-                : nextView === 'timeline'
-                  ? <FiTrendingUp />
-                  : nextView === 'weekly'
-                    ? <FiActivity />
-                    : <FiGlobe />
-
-            return (
-              <button
-                key={nextView}
-                ref={(node) => {
-                  viewButtonRefs.current[nextView] = node
-                }}
-                type="button"
-                className={view === nextView ? 'active' : ''}
-                onClick={() => setView(nextView)}
-              >
-                {icon}
-                {text[nextView]}
-              </button>
-            )
-          })}
-        </div>
-
-        <label className="adminTaskFilter adminAnalyticsRange">
-          <span>
-            <FiClock /> {text.timeRange}
-          </span>
-          <AdminDropdown
-            value={range}
-            options={[
-              { value: '24h', label: text.ranges.day },
-              { value: '7d', label: text.ranges.week },
-              { value: '30d', label: text.ranges.month },
-              { value: 'all', label: text.ranges.all },
-            ]}
-            onChange={(nextValue) => setRange(nextValue as AnalyticsRange)}
-          />
+    </div>
+    <div className="adminAnalyticsControls">
+      <div className="adminAnalyticsBadge">
+        {rangeAnalytics.lastActivityAt ? text.updated + ' ' + new Date(rangeAnalytics.lastActivityAt).toLocaleString(locale, { timeZone: 'Europe/Oslo' }) : text.noRecentActivity}
+      </div>
+      <div className="adminAnalyticsViewToggle">
+        {(['overview', 'timeline', 'weekly', 'geography'] as AnalyticsView[]).map(next => <button key={next} type="button" className={view === next ? 'active' : ''} aria-pressed={view === next} onClick={() => setView(next)}>
+          {next === 'overview' ? <FiPieChart/> : next === 'timeline' ? <FiTrendingUp/> : next === 'weekly' ? <FiActivity/> : <FiGlobe/>}{text[next]}
+        </button>)}
+      </div>
+      <label className="adminTaskFilter adminAnalyticsRange">
+        <span>
+          <FiClock/>
+          {text.timeRange}
+        </span>
+        <AdminDropdown value={range} options={[{value:'24h',label:text.ranges.day},{value:'7d',label:text.ranges.week},{value:'30d',label:text.ranges.month},{value:'all',label:text.ranges.all}]} onChange={value => setRange(value as AnalyticsRange)}/>
         </label>
       </div>
-
       <div className="adminAnalyticsSummaryStrip">
-        {analyticsCards.map((card) => {
-          const Icon = card.icon
-
-          return (
-            <article key={card.label} className={`adminAnalyticsMiniStat adminAnalyticsTone-${card.tone}`}>
-              <span className="adminAnalyticsIcon">
-                <Icon />
-              </span>
-              <div className="adminAnalyticsMiniStatCopy">
-                <span>{card.label}</span>
-                <strong>{card.value}</strong>
-              </div>
-              <small>{card.detail}</small>
-            </article>
-          )
-        })}
+        {analyticsCards.map(card => {const Icon=card.icon;return <article key={card.label} className={'adminAnalyticsMiniStat adminAnalyticsTone-'+card.tone}>
+          <span className="adminAnalyticsIcon">
+            <Icon/>
+          </span>
+          <div className="adminAnalyticsMiniStatCopy">
+            <span>
+              {card.label}
+            </span>
+            <strong>
+              {card.value}
+            </strong>
+          </div>
+          <small>
+            {card.detail}
+          </small>
+        </article>})}
       </div>
-
-      {view === 'overview' ? (
-        <div className="adminAnalyticsCharts">
-          <section className="adminAnalyticsChartCard adminAnalyticsChartCardWide">
-            <div className="adminAnalyticsChartHeader">
-              <div>
-                <h2>{text.conversationMix}</h2>
-                <p>{text.conversationMixBody}</p>
-              </div>
-            </div>
-            <div ref={overviewRef} className="adminGoogleChart" />
-          </section>
-
-          <div className="adminAnalyticsChartStack">
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.topCountries}</h2>
-                  <p>{text.topCountriesHint}</p>
-                </div>
-              </div>
-              <div className="adminAnalyticsCountryList">
-                {topCountries.length ? (
-                  topCountries.map(([country, count]) => (
-                    <button
-                      key={country}
-                      type="button"
-                      className={`adminAnalyticsCountryRow ${selectedCountry === country ? 'is-active' : ''}`}
-                      onClick={() => setSelectedCountry(country)}
-                    >
-                      <strong>
-                        {countryCodeToFlagImage(country) ? (
-                          <img
-                            className="adminAnalyticsCountryFlag"
-                            src={countryCodeToFlagImage(country) as string}
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        ) : (
-                          <FiGlobe className="adminAnalyticsCountryFlagFallback" aria-hidden="true" />
-                        )}
-                        {country}
-                      </strong>
-                      <span>{count}</span>
-                    </button>
-                  ))
-                ) : (
-                  <p className="adminTaskEmptyState">{text.noCountryData}</p>
-                )}
-              </div>
-            </section>
-
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.recentCountryMessages}</h2>
-                  <p>{text.recentCountryMessagesBody}</p>
-                </div>
-              </div>
-
-              {!selectedCountry ? (
-                <p className="adminTaskEmptyState">{text.noCountrySelected}</p>
-              ) : (
-                <div className="adminAnalyticsMessageFeed">
-                  <div className="adminAnalyticsMessageFeedHeader">
-                    <span>{text.messagesFrom}</span>
-                    <strong>{selectedCountry}</strong>
-                  </div>
-
-                  {selectedCountryMessages.length ? (
-                    selectedCountryMessages.map((message) => (
-                      <article key={message.id} className="adminAnalyticsMessageCard">
-                        <p>{message.text}</p>
-                        <small>
-                          {text.messageSentAt} {message.createdAt.toLocaleString()}
-                        </small>
-                      </article>
-                    ))
-                  ) : (
-                    <p className="adminTaskEmptyState">{text.recentCountryMessagesEmpty}</p>
-                  )}
-                </div>
-              )}
-            </section>
+      {view === 'overview' && <div className="adminAnalyticsCharts">
+        <section className="adminAnalyticsChartCard">
+          <div className="adminAnalyticsChartHeader">
+            <h2>
+              {text.conversationMix}
+            </h2>
+            <p>
+              {no ? 'Fordeling mellom AI og samtaler der support ble forespurt.' : 'Conversations handled by AI and conversations that requested support.'}
+            </p>
           </div>
-        </div>
-      ) : null}
-
-      {view === 'timeline' ? (
-        <div className="adminAnalyticsCharts">
-          <section className="adminAnalyticsChartCard adminAnalyticsChartCardWide">
-            <div className="adminAnalyticsChartHeader">
+          <div className="analyticsMix">
+            <div className={'analyticsRing'+(!effectiveRangeAnalytics.totalSessions ? ' is-empty' : '')} style={{'--mix':(effectiveRangeAnalytics.totalSessions ? effectiveRangeAnalytics.aiOnlySessions/effectiveRangeAnalytics.totalSessions*100 : 0)+'%'} as React.CSSProperties}>
               <div>
-                <h2>{text.activityTimeline}</h2>
-                <p>{text.activityTimelineBody}</p>
+                <strong>
+                  {effectiveRangeAnalytics.totalSessions}
+                </strong>
+                <span>
+                  {no ? 'samtaler' : 'conversations'}
+                </span>
               </div>
             </div>
-            <div ref={timelineRef} className="adminGoogleChart" />
-          </section>
-
-          <div className="adminAnalyticsChartStack">
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.peakHours}</h2>
-                  <p>{text.peakHoursBody}</p>
-                </div>
-              </div>
-              <div className="adminAnalyticsBarList">
-                {timelinePeakHours.some((hour) => hour.count > 0) ? (
-                  timelinePeakHours.map((entry) => (
-                    <div key={entry.hour} className="adminAnalyticsBarItem">
-                      <div className="adminAnalyticsBarItemTop">
-                        <strong>{getHourLabel(entry.hour)}</strong>
-                        <span>{entry.count}</span>
-                      </div>
-                      <div className="adminAnalyticsBarTrack">
-                        <span
-                          className="adminAnalyticsBarFill"
-                          style={{
-                            width: `${timelinePeakHours[0]?.count ? (entry.count / timelinePeakHours[0].count) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="adminTaskEmptyState">{text.peakHoursEmpty}</p>
-                )}
-              </div>
-            </section>
-
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.recentEvents}</h2>
-                  <p>{text.recentEventsBody}</p>
-                </div>
-              </div>
-              <div className="adminAnalyticsEventList">
-                {timelineEvents.slice(-8).reverse().map((event) => (
-                  <article key={event.id} className="adminAnalyticsEventItem">
-                    <div>
-                      <strong>{eventLabel(event.kind)}</strong>
-                      <span>{event.countryCode || 'XX'}</span>
-                    </div>
-                    <p>{new Date(event.createdAt).toLocaleString()}</p>
-                  </article>
-                ))}
-                {!timelineEvents.length ? <p className="adminTaskEmptyState">{text.noTimelineEvents}</p> : null}
-              </div>
-            </section>
+            <div className="analyticsMixLegend">
+              {[{label:no ? 'Kun AI' : 'AI only',value:effectiveRangeAnalytics.aiOnlySessions},{label:no ? 'Support forespurt' : 'Support requested',value:effectiveRangeAnalytics.supportRequests}].map((item,i) => <div key={item.label}>
+                <i className={i ? 'support' : ''}/>
+                <span>
+                  {item.label}
+                </span>
+                <strong>
+                  {item.value}
+                </strong>
+                <small>
+                  {effectiveRangeAnalytics.totalSessions ? Math.round(item.value/effectiveRangeAnalytics.totalSessions*100) : 0}%</small>
+              </div>)}
+              <p>
+                {text.chartLabels.savedFollowUps}: {effectiveRangeAnalytics.savedSupportChats}
+              </p>
+            </div>
           </div>
-
-        </div>
-      ) : null}
-
-      {view === 'weekly' ? (
-        <div className="adminAnalyticsCharts">
-          <section className="adminAnalyticsChartCard adminAnalyticsChartCardWide">
+        </section>
+        <div className="adminAnalyticsChartStack">
+          <section className="adminAnalyticsChartCard">
             <div className="adminAnalyticsChartHeader">
-              <div>
-                <h2>{text.weeklyActivity}</h2>
-                <p>{text.weeklyActivityBody}</p>
-              </div>
+              <h2>
+                {text.topCountries}
+              </h2>
+              <p>
+                {text.topCountriesHint}
+              </p>
             </div>
-
-            {weekdayHourActivityMax === 0 ? (
-              <p className="adminTaskEmptyState">{text.activityHeatmapEmpty}</p>
-            ) : (
-              <div className="adminAnalyticsCandlestick">
-                <AdminCandlestickChart data={weeklyCandlestickData} />
-              </div>
-            )}
+            {countryList}
           </section>
+          {countryMessages}
         </div>
-      ) : null}
-
-      {view === 'geography' ? (
-        <div className="adminAnalyticsCharts">
-          <section className="adminAnalyticsChartCard adminAnalyticsChartCardWide">
-            <div className="adminAnalyticsChartHeader">
-              <div>
-                <h2>{text.geographyMap}</h2>
-                <p>{text.geographyMapBody}</p>
-              </div>
-            </div>
-            {countryEntries.length ? (
-              <div ref={geographyRef} className="adminGoogleChart adminGoogleChartTall" />
-            ) : (
-              <p className="adminTaskEmptyState">{text.noCountryData}</p>
-            )}
-          </section>
-
-          <div className="adminAnalyticsChartStack">
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.countryBreakdown}</h2>
-                  <p>{text.topCountriesHint}</p>
-                </div>
-              </div>
-              <div className="adminAnalyticsCountryList">
-                {topCountries.length ? (
-                  topCountries.map(([country, count]) => (
-                    <button
-                      key={country}
-                      type="button"
-                      className={`adminAnalyticsCountryRow ${selectedCountry === country ? 'is-active' : ''}`}
-                      onClick={() => setSelectedCountry(country)}
-                    >
-                      <strong>
-                        {countryCodeToFlagImage(country) ? (
-                          <img
-                            className="adminAnalyticsCountryFlag"
-                            src={countryCodeToFlagImage(country) as string}
-                            alt=""
-                            aria-hidden="true"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        ) : (
-                          <FiGlobe className="adminAnalyticsCountryFlagFallback" aria-hidden="true" />
-                        )}
-                        {country}
-                      </strong>
-                      <span>{count}</span>
-                    </button>
-                  ))
-                ) : (
-                  <p className="adminTaskEmptyState">{text.noCountryData}</p>
-                )}
-              </div>
-            </section>
-
-            <section className="adminAnalyticsChartCard">
-              <div className="adminAnalyticsChartHeader">
-                <div>
-                  <h2>{text.recentCountryMessages}</h2>
-                  <p>{text.recentCountryMessagesBody}</p>
-                </div>
-              </div>
-
-              {!selectedCountry ? (
-                <p className="adminTaskEmptyState">{text.noCountrySelected}</p>
-              ) : selectedCountryMessages.length ? (
-                <div className="adminAnalyticsMessageFeed">
-                  <div className="adminAnalyticsMessageFeedHeader">
-                    <span>{text.messagesFrom}</span>
-                    <strong>{selectedCountry}</strong>
-                  </div>
-                  {selectedCountryMessages.map((message) => (
-                    <article key={message.id} className="adminAnalyticsMessageCard">
-                      <p>{message.text}</p>
-                      <small>
-                        {text.messageSentAt} {message.createdAt.toLocaleString()}
-                      </small>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="adminTaskEmptyState">{text.recentCountryMessagesEmpty}</p>
-              )}
-            </section>
+      </div>}
+      {view === 'timeline' && <div className="adminAnalyticsCharts">
+        <section className="adminAnalyticsChartCard">
+          <div className="adminAnalyticsChartHeader">
+            <h2>
+              {text.activityTimeline}
+            </h2>
+            <p>
+              {no ? 'Meldinger og supportforesp\u00f8rsler' : 'Messages and support requests'} | {range === '24h' ? (no ? 'per time' : 'per hour') : range === 'all' ? (no ? 'per m\u00e5ned' : 'per month') : (no ? 'per dag' : 'per day')}
+            </p>
           </div>
+          <AnalyticsBars data={timelineBuckets} label={no ? 'Meldinger' : 'Messages'} secondaryLabel={no ? 'Supportforesp\u00f8rsler' : 'Support requests'} locale={locale}/>
+        </section>
+        <div className="adminAnalyticsChartStack">
+          <section className="adminAnalyticsChartCard">
+            <div className="adminAnalyticsChartHeader">
+              <h2>
+                {text.peakHours}
+              </h2>
+              <p>
+                {no ? 'Meldinger fordelt p\u00e5 alle d\u00f8gnets timer.' : 'Messages across every hour of the day.'}
+              </p>
+            </div>
+            <AnalyticsBars data={timelinePeakHours} label={no ? 'Meldinger' : 'Messages'} locale={locale} hourly/>
+            <p className="analyticsCaption">
+              {no ? '00.00-23.59 | Norsk tid | Totalt i valgt periode' : '00:00-23:59 | Oslo time | Total in selected period'}
+            </p>
+          </section>
+          <section className="adminAnalyticsChartCard">
+            <div className="adminAnalyticsChartHeader">
+              <h2>
+                {no ? 'Siste chatter' : 'Recent chats'}
+              </h2>
+              <p>
+                {no ? 'De fem sist aktive samtalene i valgt periode.' : 'The five most recently active conversations in the selected period.'}
+              </p>
+            </div>
+            <div className="adminAnalyticsEventList">
+              {recentChats.map(chat => <article key={chat.sessionId} className="adminAnalyticsEventItem">
+                <div>
+                  <strong>
+                    {chat.visitorName || (no ? 'Bes\u00f8kende' : 'Visitor')}
+                  </strong>
+                  <span>
+                    {chat.countryCode === 'XX' ? '' : chat.countryCode}
+                  </span>
+                </div>
+                <p className="analyticsChatPreview">
+                  {chat.preview || (no ? 'Ingen meldinger enn\u00e5' : 'No messages yet')}
+                </p>
+                <small>
+                  {chat.updatedAt.toLocaleString(locale, { timeZone: 'Europe/Oslo' })}
+                </small>
+              </article>)}{!recentChats.length && <p className="adminTaskEmptyState">
+                {no ? 'Ingen chatter i valgt periode.' : 'No chats in this period.'}
+              </p>}
+            </div>
+          </section>
         </div>
-      ) : null}
+      </div>}
+      {view === 'weekly' && <div className="adminAnalyticsCharts">
+        <section className="adminAnalyticsChartCard">
+          <div className="adminAnalyticsChartHeader">
+            <h2>
+              {no ? 'Aktivitet gjennom uken' : 'Activity throughout the week'}
+            </h2>
+            <p>
+              {range === '24h' ? (no ? 'Sammenlign aktivitet fra mandag til s\u00f8ndag.' : 'Compare activity from Monday to Sunday.') : range === '7d' ? (no ? 'Meldinger de siste sju kalenderdagene, inkludert i dag. Dagens ukedag er understreket.' : 'Messages over the last seven calendar days, including today. Today is underlined.') : (no ? 'Gjennomsnittlig antall meldinger per ukedag over '+periodDays.length+' kalenderdager i valgt periode. Dager uten aktivitet er inkludert.' : 'Average messages per weekday over '+periodDays.length+' calendar days in the selected period, including inactive days.')}
+            </p>
+          </div>
+          {range === '24h' ? <div className="analyticsWeeklyNotice">
+            <FiActivity/>
+            <h3>
+              {no ? 'Se en hel uke for et tydeligere bilde' : 'View a full week for a clearer picture'}
+            </h3>
+            <p>
+              {no ? '24 timer er for kort til \u00e5 sammenligne ukedager. Velg siste 7 dager for optimal visning.' : '24 hours is too short to compare weekdays. Choose the last 7 days for the best view.'}
+            </p>
+            <button type="button" onClick={() => setRange('7d')}>
+              {no ? 'Vis siste 7 dager' : 'Show last 7 days'}
+            </button>
+          </div> : <AnalyticsBars data={weeklyActivity} label={range === '7d' ? (no ? 'Meldinger' : 'Messages') : (no ? 'Meldinger i gjennomsnitt' : 'Average messages')} locale={locale}/>}
+        </section>
+      </div>}
+      {view === 'geography' && <div className="adminAnalyticsCharts">
+        <section className="adminAnalyticsChartCard">
+          <div className="adminAnalyticsChartHeader">
+            <h2>
+              {text.geographyMap}
+            </h2>
+            <p>
+              {text.geographyMapBody}
+            </p>
+          </div>
+          {countryEntries.length ? <div ref={geographyRef} className="adminGoogleChart adminGoogleChartTall"/> : <p className="adminTaskEmptyState">
+            {text.noCountryData}
+          </p>}
+        </section>
+        <div className="adminAnalyticsChartStack">
+          <section className="adminAnalyticsChartCard">
+            <div className="adminAnalyticsChartHeader">
+              <h2>
+                {text.countryBreakdown}
+              </h2>
+              <p>
+                {text.topCountriesHint}
+              </p>
+            </div>
+            {countryList}
+          </section>
+          {countryMessages}
+        </div>
+      </div>}
     </div>
-  )
 }

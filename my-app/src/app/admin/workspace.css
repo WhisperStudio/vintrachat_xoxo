@@ -1899,3 +1899,56 @@
 .adminModuleEmpty h2 { margin: 0; font-size: 26px; }
 .adminModuleEmpty p { max-width: 52ch; color: var(--admin-muted); line-height: 1.8; margin: 0; }
 .adminModuleEmpty small { color: var(--admin-muted); }
+
+/* Analytics: stable chart sizing, readable scales and keyboard-accessible bars. */
+.adminPage .adminAnalyticsViewToggle button.active { background: var(--admin-accent-soft); border-radius: 4px; }
+.adminPage .adminAnalyticsCharts { align-items: start; }
+.adminPage .adminAnalyticsChartCard { min-height: 0; min-width: 0; }
+.adminPage .adminAnalyticsCharts:has(.analyticsBars) { grid-template-columns: minmax(0, 1fr); }
+.adminPage .adminAnalyticsCharts:has(.analyticsBars) > .adminAnalyticsChartStack { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr); align-items: start; }
+.analyticsBars { color: var(--admin-muted); margin-top: 12px; min-width: 0; }
+.analyticsBarLegend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 12px; }
+.analyticsBarLegend > span { display: inline-flex; align-items: center; gap: 7px; }
+.analyticsBarLegend i, .analyticsMixLegend i { width: 9px; height: 9px; border-radius: 50%; background: var(--admin-chart-teal, #168577); display: inline-block; flex-shrink: 0; }
+.analyticsBarLegend i.support, .analyticsMixLegend i.support { background: var(--admin-chart-violet, #8064c5); }
+.analyticsBarReadout { min-height: 46px; display: flex; align-items: center; gap: 14px; font-size: 12px; flex-wrap: wrap; padding: 8px 0; }
+.analyticsBarReadout strong { color: var(--admin-text); }
+.analyticsBarScroller { overflow-x: auto; padding: 5px 2px 8px 0; }
+.analyticsBarPlot { height: 250px; position: relative; margin: 0 10px 32px 42px; }
+.analyticsBarGrid { position: absolute; inset: 0; pointer-events: none; }
+.analyticsBarGrid > div { position: absolute; left: 0; right: 0; border-top: 1px solid var(--admin-border, #dbe4ef); }
+.analyticsBarGrid > div > span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); font-size: 11px; }
+.analyticsBarColumns { position: absolute; inset: 0; display: flex; gap: 8px; align-items: stretch; }
+.adminPage .analyticsBarColumn { flex: 1; min-width: 0; border: 0; border-radius: 4px 4px 0 0; background: transparent; padding: 0; position: relative; color: var(--admin-muted); cursor: pointer; }
+.analyticsBarColumn:focus-visible { outline: 2px solid var(--admin-chart-teal, #168577); outline-offset: 3px; }
+.analyticsBarPair { display: flex; height: 100%; align-items: end; justify-content: center; gap: 3px; }
+.analyticsBarPair i { display: block; width: 65%; max-width: 52px; min-height: 0; border-radius: 5px 5px 0 0; background: var(--admin-chart-teal, #168577); opacity: .8; transition: height .2s ease, opacity .15s; }
+.analyticsBarPair i.support { background: var(--admin-chart-violet, #8064c5); }
+.is-selected .analyticsBarPair i { opacity: 1; }
+.analyticsBarTick { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 11px; padding-bottom: 5px; }
+.is-today .analyticsBarTick { border-bottom: 2px solid var(--admin-chart-teal, #168577); color: var(--admin-text); font-weight: 650; }
+.analyticsBarsHourly .analyticsBarPlot { height: 190px; }
+.analyticsBarsHourly .analyticsBarColumns { gap: 5px; }
+.analyticsCaption { color: var(--admin-muted); font-size: 12px; margin: 6px 0 0; }
+.analyticsMix { display: flex; align-items: center; justify-content: center; gap: 32px; padding: 30px 0; flex-wrap: wrap; }
+.analyticsRing { width: 220px; aspect-ratio: 1; border-radius: 50%; background: conic-gradient(var(--admin-chart-teal, #168577) 0 var(--mix), var(--admin-chart-violet, #8064c5) var(--mix) 100%); padding: 18px; box-sizing: border-box; }
+.analyticsRing > div { background: var(--admin-surface, white); border-radius: 50%; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
+.analyticsRing strong { font-size: 38px; font-weight: 600; color: var(--admin-text); }
+.analyticsRing span { font-size: 12px; color: var(--admin-muted); }
+.analyticsMixLegend { flex: 1; min-width: 200px; max-width: 340px; }
+.analyticsMixLegend > div { display: flex; align-items: center; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--admin-border); font-size: 13px; }
+.analyticsMixLegend > div > span { flex: 1; }
+.analyticsMixLegend small { min-width: 36px; text-align: right; color: var(--admin-muted); }
+.analyticsMixLegend > p { color: var(--admin-muted); font-size: 12px; margin-top: 18px; }
+.analyticsWeeklyNotice { padding: 48px 20px; text-align: center; color: var(--admin-muted); }
+.analyticsWeeklyNotice > svg { font-size: 28px; color: var(--admin-chart-teal, #168577); }
+.analyticsWeeklyNotice h3 { color: var(--admin-text); }
+.adminPage .analyticsWeeklyNotice button { margin-top: 16px; background: var(--admin-accent-soft); color: var(--admin-text); border: 1px solid var(--admin-border); border-radius: 7px; padding: 10px 16px; cursor: pointer; }
+.adminPage .analyticsChatPreview { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 800px) {
+  .adminPage .adminAnalyticsCharts:has(.analyticsBars) > .adminAnalyticsChartStack { grid-template-columns: minmax(0, 1fr); }
+  .analyticsBarColumns { gap: 5px; }
+  .analyticsBarPlot { height: 210px; }
+}
+.analyticsRing.is-empty { background: var(--admin-border, #dbe4ef); }
+@media (prefers-reduced-motion: reduce) { .analyticsBarPair i { transition: none; } }
